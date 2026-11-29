@@ -3,8 +3,9 @@ const path = require('path');
 const archiver = require('archiver');
 
 // Directories
-const SOURCE_DIR = __dirname;
-const DIST_DIR = path.join(SOURCE_DIR, 'dist');
+const ROOT_DIR = __dirname;
+const SOURCE_DIR = path.join(ROOT_DIR, 'apps', 'browser-extension');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const DIST_CHROME = path.join(DIST_DIR, 'chrome');
 const DIST_FIREFOX = path.join(DIST_DIR, 'firefox');
 
