@@ -20,6 +20,7 @@ A provider-agnostic rewrite with a new design. Local optimization stays the defa
 
 - Optimize and Refine are separate operations. As in 2.x, the technique or tone selected in the popup applies on AI chat sites and every other site alike. The optional review panel can switch it for a single run.
 - The sparkle no longer shows a hover label; the shortcut is listed in the popup.
+- Text is placed directly in rich message boxes again, including Instagram, WhatsApp Web and Facebook (Lexical), ChatGPT and Claude (ProseMirror) and Gemini (Quill). MetaPrompt works on the whole box, keeps paragraphs, waits for editors that update a moment later, and Undo uses the editor's own history. The "copied, press Ctrl+V" notice appears only if a box refuses the text.
 - When a provider fails, MetaPrompt still replaces your text using the local template, as 2.x did, but the notice now names the reason and links to Settings. It never switches providers or models behind your back.
 - The extension is now built from TypeScript with esbuild. Load `dist/firefox` or `dist/chrome`, not the repository root.
 

@@ -58,7 +58,7 @@ export class TargetTracker {
       if (node.nodeType === Node.TEXT_NODE) node = node.parentNode;
       while (node && node !== document.body && node !== document) {
         if (node instanceof HTMLElement && this.isEditable(node)) {
-          this.lastFocused = node;
+          this.lastFocused = this.host(node);
           return;
         }
         node = node.parentNode;
@@ -70,7 +70,7 @@ export class TargetTracker {
   }
 
   isEditable(el: Element | null): el is HTMLElement {
-    if (!(el instanceof HTMLElement)) return false;
+    if (!(el instanceof HTMLElement) || !el.isConnected) return false;
     if (this.isOwnNode(el)) return false;
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
@@ -82,10 +82,27 @@ export class TargetTracker {
   private closestEditable(node: Node | null): HTMLElement | null {
     let current: Node | null = node && node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
     while (current && current !== document.body && current !== document) {
-      if (current instanceof HTMLElement && this.isEditable(current)) return current;
+      if (current instanceof HTMLElement && this.isEditable(current)) return this.host(current);
       current = current.parentNode;
     }
     return null;
+  }
+
+  /**
+   * The whole text box. Rich editors (ProseMirror, Lexical, Quill) make every
+   * paragraph and span inside the box editable too, and re-create those nodes
+   * as you type, so MetaPrompt always works on the outermost editable element.
+   */
+  host(el: HTMLElement): HTMLElement {
+    if (isTextInput(el)) return el;
+    let host = el;
+    for (let parent = host.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      const ce = parent.getAttribute('contenteditable');
+      const editable = parent.isContentEditable || (ce !== null && ce !== 'false' && ce !== 'inherit');
+      if (!editable || this.isOwnNode(parent)) break;
+      host = parent;
+    }
+    return host;
   }
 
   /** Same priority order as 2.x: selection → last focused → active element → platform selectors → any visible field. */
@@ -95,15 +112,15 @@ export class TargetTracker {
       const fromSelection = this.closestEditable(selection.anchorNode);
       if (fromSelection) return fromSelection;
     }
-    if (this.lastFocused?.isConnected && this.isEditable(this.lastFocused)) return this.lastFocused;
+    if (this.lastFocused?.isConnected && this.isEditable(this.lastFocused)) return this.host(this.lastFocused);
     const active = document.activeElement;
-    if (active && active !== document.body && this.isEditable(active)) return active;
+    if (active && active !== document.body && this.isEditable(active)) return this.host(active);
 
     // Platform selectors first (any editable match, as in 2.x).
     for (const selector of this.platform.selectors.textarea.split(',').map((s) => s.trim()).filter(Boolean)) {
       try {
         const match = [...document.querySelectorAll(selector)].find((el) => this.isEditable(el));
-        if (match) return match as HTMLElement;
+        if (match) return this.host(match as HTMLElement);
       } catch {
         /* invalid selector on this page */
       }
@@ -120,13 +137,13 @@ export class TargetTracker {
       }
       for (const el of elements) {
         if (!this.isEditable(el)) continue;
-        if (el === document.activeElement) return el;
+        if (el === document.activeElement) return this.host(el);
         const rect = el.getBoundingClientRect();
         if (!visible && rect.width > 0 && rect.height > 0) visible = el;
       }
-      if (visible) return visible;
+      if (visible) return this.host(visible);
     }
-    return visible;
+    return visible ? this.host(visible) : null;
   }
 
   getText(el: HTMLElement): string {
@@ -167,8 +184,11 @@ export class TargetTracker {
     return { element, kind: 'editable', fullText, text: fullText, selection: null };
   }
 
-  /** Writes the approved text. Refuses to overwrite a field that changed since the snapshot. */
-  write(snapshot: Snapshot, text: string): WriteOutcome {
+  /**
+   * Writes the approved text. Refuses to overwrite a field that changed since
+   * the snapshot. Resolves once the page's editor has accepted the text.
+   */
+  async write(snapshot: Snapshot, text: string): Promise<WriteOutcome> {
     const { element } = snapshot;
     if (!element.isConnected) return 'failed';
     if (normalize(this.getText(element)) !== normalize(snapshot.fullText)) return 'conflict';
@@ -187,60 +207,113 @@ export class TargetTracker {
       return 'replaced';
     }
 
-    element.focus();
-    const selection = window.getSelection();
-    let range: Range;
+    let range: Range | null = null;
     if (snapshot.selection && 'range' in snapshot.selection) {
       range = snapshot.selection.range;
       if (!element.contains(range.commonAncestorContainer)) return 'conflict';
-    } else {
-      range = document.createRange();
-      range.selectNodeContents(element);
     }
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-
-    let inserted = false;
-    try {
-      inserted = document.execCommand('insertText', false, text);
-    } catch {
-      inserted = false;
-    }
-    if (!inserted) {
-      // Fallback for editors without execCommand support.
-      range.deleteContents();
-      range.insertNode(document.createTextNode(text));
-      element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-    }
-    const probe = normalize(text).slice(0, 40);
-    return normalize(this.getText(element)).includes(probe) ? 'replaced' : 'failed';
+    // Same text as before: nothing to change, and nothing to report as a failure.
+    if (normalize(text) === normalize(snapshot.text)) return 'replaced';
+    return (await this.insert(element, range, text)) ? 'replaced' : 'failed';
   }
 
   /** Puts the original text back after a replacement. */
-  restore(snapshot: Snapshot): boolean {
+  async restore(snapshot: Snapshot): Promise<boolean> {
     const { element } = snapshot;
     if (!element.isConnected) return false;
     if (snapshot.kind === 'input' && isTextInput(element)) {
       setNativeValue(element, snapshot.fullText);
       return true;
     }
-    element.focus();
-    const range = document.createRange();
-    range.selectNodeContents(element);
+    const original = normalize(snapshot.fullText);
+    const isOriginal = () => normalize(this.getText(element)) === original;
+    if (isOriginal()) return true;
+    // The editor's own undo (Ctrl+Z / ⌘Z sent to this box only) brings back the
+    // exact paragraphs and formatting. Chat editors keep their own history.
+    try {
+      element.focus({ preventScroll: true });
+    } catch {
+      element.focus();
+    }
+    if (sendUndoShortcut(element) && (await this.waitFor(isOriginal))) return true;
+    if (isOriginal()) return true;
+    // Otherwise type the original back in. The result is checked either way.
+    await this.insert(element, null, snapshot.fullText);
+    return isOriginal();
+  }
+
+  /**
+   * Inserts text into a rich-text field, the way 2.x did, and confirms it
+   * landed. Editors such as Lexical (Instagram, WhatsApp, Facebook) and
+   * Draft.js apply the change a moment later, so the check waits for the field
+   * to update instead of reading it straight away.
+   *
+   * 1. execCommand('insertText'): works in most editors and keeps their undo.
+   * 2. A paste event: editors that ignore 1 handle pasted text themselves.
+   *    Lexical fields get this first, because Lexical keeps line breaks for
+   *    pasted text but drops them from inserted text.
+   * 3. A direct DOM edit, the last-resort fallback from 2.x.
+   */
+  private async insert(element: HTMLElement, range: Range | null, text: string): Promise<boolean> {
+    const before = normalize(this.getText(element));
+    const unchanged = () => normalize(this.getText(element)) === before;
+    const strategies = [() => execInsert(text), () => dispatchPaste(element, text)];
+    if (element.closest('[data-lexical-editor]')) strategies.reverse();
+
+    for (const attempt of strategies) {
+      if (!unchanged()) break;
+      await this.select(element, range);
+      if (attempt() && (await this.settles(element, before))) return true;
+    }
+
+    if (unchanged()) {
+      const target = await this.select(element, range);
+      try {
+        target.deleteContents();
+        target.insertNode(document.createTextNode(text));
+        if (text.includes('\n') && !range) element.style.whiteSpace = 'pre-wrap';
+        element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+      } catch {
+        return false;
+      }
+      // Some editors undo outside DOM edits; give them a moment to do so.
+      await delay(60);
+    }
+    return !unchanged();
+  }
+
+  /**
+   * Selects the snapshot's range, or the whole field, then lets the editor see
+   * the new selection before anything is inserted (as when a user selects text
+   * and then types).
+   */
+  private async select(element: HTMLElement, range: Range | null): Promise<Range> {
+    try {
+      element.focus({ preventScroll: true });
+    } catch {
+      element.focus();
+    }
+    const target = range ?? wholeFieldRange(element);
     const selection = window.getSelection();
     selection?.removeAllRanges();
-    selection?.addRange(range);
-    let ok = false;
-    try {
-      ok = document.execCommand('insertText', false, snapshot.fullText);
-    } catch {
-      ok = false;
+    selection?.addRange(target);
+    await selectionSettled();
+    return target;
+  }
+
+  /** True once the field's text differs from `before`, waiting up to `timeoutMs`. */
+  private settles(element: HTMLElement, before: string, timeoutMs = 300): Promise<boolean> {
+    return this.waitFor(() => normalize(this.getText(element)) !== before, timeoutMs);
+  }
+
+  /** Polls `check` until it passes or `timeoutMs` runs out. Editors may update a moment later. */
+  private async waitFor(check: () => boolean, timeoutMs = 300): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (check()) return true;
+      if (Date.now() >= deadline) return false;
+      await delay(20);
     }
-    if (!ok) {
-      element.textContent = snapshot.fullText;
-      element.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    }
-    return true;
   }
 
   /** Last few chat messages; only called when the user opted in for this request. */
@@ -259,6 +332,93 @@ export class TargetTracker {
 
   historyAvailable(): boolean {
     return Boolean(this.platform.selectors.history) && this.history(1).length > 0;
+  }
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * A range from the field's first character to its last, like the browser's
+ * own select-all. Editors such as Lexical do not accept a selection anchored
+ * on the field element itself, so the ends are placed inside text nodes.
+ */
+function wholeFieldRange(element: HTMLElement): Range {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let first: Text | null = null;
+  let last: Text | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const textNode = node as Text;
+    if (!textNode.data.length) continue;
+    first ??= textNode;
+    last = textNode;
+  }
+  if (first && last) {
+    range.setStart(first, 0);
+    range.setEnd(last, last.data.length);
+  }
+  return range;
+}
+
+/** Waits for the page to process the selection change (a few milliseconds at most). */
+function selectionSettled(timeoutMs = 50): Promise<void> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const done = () => {
+      document.removeEventListener('selectionchange', done);
+      clearTimeout(timer);
+      // Let the editor's own selectionchange listener run first.
+      setTimeout(resolve, 0);
+    };
+    timer = setTimeout(done, timeoutMs);
+    document.addEventListener('selectionchange', done);
+  });
+}
+
+function execInsert(text: string): boolean {
+  try {
+    return document.execCommand('insertText', false, text);
+  } catch {
+    return false;
+  }
+}
+
+const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/**
+ * Sends Ctrl+Z (⌘Z on Apple devices) to one text box so its editor undoes its
+ * last change. Unlike execCommand('undo'), this cannot reach other fields.
+ * Returns true when the editor handled the shortcut.
+ */
+function sendUndoShortcut(element: HTMLElement): boolean {
+  try {
+    const event = new KeyboardEvent('keydown', {
+      key: 'z',
+      code: 'KeyZ',
+      ctrlKey: !IS_APPLE,
+      metaKey: IS_APPLE,
+      bubbles: true,
+      cancelable: true,
+    });
+    // Older editors still read the legacy key codes.
+    Object.defineProperty(event, 'keyCode', { get: () => 90 });
+    Object.defineProperty(event, 'which', { get: () => 90 });
+    return !element.dispatchEvent(event);
+  } catch {
+    return false;
+  }
+}
+
+/** Offers the text as a paste. Returns true when the page's editor took it over. */
+function dispatchPaste(element: HTMLElement, text: string): boolean {
+  try {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+    return !element.dispatchEvent(event);
+  } catch {
+    return false;
   }
 }
 

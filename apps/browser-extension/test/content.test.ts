@@ -73,21 +73,49 @@ function click(el: Element | null | undefined) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** A rich-text field such as Instagram's or LinkedIn's message box. */
+function setupEditable(text: string): HTMLElement {
+  document.body.innerHTML = `<div id="dm" contenteditable="true" role="textbox">${text}</div>`;
+  return document.getElementById('dm')!;
+}
+
+function trackerFor(el: HTMLElement): TargetTracker {
+  const tracker = new TargetTracker(linkedin, () => false);
+  tracker.start();
+  el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  el.focus();
+  return tracker;
+}
+
+/** Replaces document.execCommand: `apply` handles insertText (returns true), or null to reject it. */
+function fakeExecCommand(apply: ((value: string) => void) | null): void {
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: (command: string, _ui?: boolean, value?: string) => {
+      if (command !== 'insertText' || !apply) return false;
+      apply(value ?? '');
+      return true;
+    },
+  });
+}
+
 function button(shadow: ShadowRoot, label: RegExp): HTMLButtonElement | undefined {
   return [...shadow.querySelectorAll('button')].find((b) => label.test(b.textContent ?? '') || label.test(b.getAttribute('aria-label') ?? ''));
 }
 
 beforeEach(() => {
+  window.getSelection()?.removeAllRanges();
   document.body.innerHTML = '';
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } });
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  delete (document as { execCommand?: unknown }).execCommand;
   document.getElementById('metaprompt-v3-host')?.remove();
 });
 
 describe('TargetTracker', () => {
-  it('snapshots a textarea and its selection, then writes only the selection', () => {
+  it('snapshots a textarea and its selection, then writes only the selection', async () => {
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const textarea = document.getElementById('t') as HTMLTextAreaElement;
     textarea.value = 'please fix teh bug now';
@@ -98,14 +126,14 @@ describe('TargetTracker', () => {
     expect(snap).toMatchObject({ kind: 'input', text: 'teh bug', fullText: 'please fix teh bug now', selection: { start: 11, end: 18 } });
     const events: string[] = [];
     textarea.addEventListener('input', () => events.push('input'));
-    expect(tracker.write(snap, 'the bug')).toBe('replaced');
+    expect(await tracker.write(snap, 'the bug')).toBe('replaced');
     expect(textarea.value).toBe('please fix the bug now');
     expect(events).toEqual(['input']);
-    expect(tracker.restore(snap)).toBe(true);
+    expect(await tracker.restore(snap)).toBe(true);
     expect(textarea.value).toBe('please fix teh bug now');
   });
 
-  it('refuses to overwrite a field that changed after the snapshot', () => {
+  it('refuses to overwrite a field that changed after the snapshot', async () => {
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const textarea = document.getElementById('t') as HTMLTextAreaElement;
     textarea.value = 'first draft';
@@ -113,8 +141,66 @@ describe('TargetTracker', () => {
     const tracker = new TargetTracker(chatgpt, () => false);
     const snap = tracker.snapshot()!;
     textarea.value = 'first draft plus more typing';
-    expect(tracker.write(snap, 'REPLACEMENT')).toBe('conflict');
+    expect(await tracker.write(snap, 'REPLACEMENT')).toBe('conflict');
     expect(textarea.value).toBe('first draft plus more typing');
+  });
+
+  it('waits for editors that apply the text a moment later, like Instagram', async () => {
+    const dm = setupEditable('i love u');
+    const tracker = trackerFor(dm);
+    const snap = tracker.snapshot()!;
+    const pasted = vi.fn();
+    dm.addEventListener('paste', pasted);
+    // Lexical cancels the native insert and applies its own update shortly after.
+    fakeExecCommand((value) => setTimeout(() => (dm.textContent = value), 40));
+    expect(await tracker.write(snap, 'I love you.')).toBe('replaced');
+    expect(dm.textContent).toBe('I love you.');
+    expect(pasted).not.toHaveBeenCalled();
+    // Undo goes through the same path.
+    expect(await tracker.restore(snap)).toBe(true);
+    expect(dm.textContent).toBe('i love u');
+  });
+
+  it('pastes into editors that ignore insertText', async () => {
+    const dm = setupEditable('hello');
+    const tracker = trackerFor(dm);
+    const snap = tracker.snapshot()!;
+    fakeExecCommand(null);
+    let seen = '';
+    dm.addEventListener('paste', (event) => {
+      event.preventDefault();
+      seen = (event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+      setTimeout(() => (dm.textContent = seen), 30);
+    });
+    expect(await tracker.write(snap, 'Hello!')).toBe('replaced');
+    expect(seen).toBe('Hello!');
+    expect(dm.textContent).toBe('Hello!');
+  });
+
+  it('reports a failure only when the editor rejects every way of inserting', async () => {
+    const dm = setupEditable('original text');
+    const tracker = trackerFor(dm);
+    const snap = tracker.snapshot()!;
+    fakeExecCommand(null);
+    dm.addEventListener('input', () => (dm.textContent = 'original text'));
+    expect(await tracker.write(snap, 'new text')).toBe('failed');
+    expect(dm.textContent).toBe('original text');
+  });
+
+  it('works on the whole text box, not the paragraph that was clicked', async () => {
+    document.body.innerHTML = '<div id="box" contenteditable="true"><p id="p1"><span>first line</span></p><p id="p2"><span>second line</span></p></div>';
+    const box = document.getElementById('box')!;
+    const tracker = new TargetTracker(chatgpt, () => false);
+    tracker.start();
+    document.querySelector('#p2 span')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    const snap = tracker.snapshot()!;
+    expect(snap.element).toBe(box);
+    expect(snap.text).toContain('first line');
+    expect(snap.text).toContain('second line');
+    // The editor re-creates its paragraphs; MetaPrompt still reads the live box.
+    fakeExecCommand((value) => setTimeout(() => (box.innerHTML = `<p>${value}</p>`), 20));
+    expect(await tracker.write(snap, 'One clear line.')).toBe('replaced');
+    expect(box.textContent).toBe('One clear line.');
   });
 
   it('finds the platform composer when nothing is focused', () => {
@@ -158,6 +244,20 @@ describe('click to replace (default, like 2.x)', () => {
     expect(toastText(shadow())).toContain('Enhanced with local template.');
     click(button(shadow(), /^Undo$/));
     expect(textarea.value).toBe('make a snake game in python');
+  });
+
+  it('replaces text in editors that update a moment later, with no copy-and-paste error', async () => {
+    const dm = setupEditable('i love u n want to kiss u');
+    fakeExecCommand((value) => setTimeout(() => (dm.textContent = value), 40));
+    const refine: ContentContext = { ...LOCAL_CONTEXT, prefs: { ...DEFAULT_PREFS, mode: 'refine', defaultTone: 'casual' } };
+    const { panel, shadow } = mountPanel(linkedin, refine, [{ ok: true, result: result('I love you and want to kiss you.', { operation: 'refine' }) }]);
+    dm.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    dm.focus();
+    await panel.trigger();
+    expect(dm.textContent).toBe('I love you and want to kiss you.');
+    expect(toastText(shadow())).toContain('Enhanced with local template.');
+    expect(toastText(shadow())).not.toContain('paste');
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });
 
   it('names the AI provider when it was used', async () => {
@@ -338,8 +438,10 @@ describe('review panel (optional setting)', () => {
     resultBox.value = 'Edited by me';
     resultBox.dispatchEvent(new Event('input'));
     click(button(shadow(), /Replace in input/));
+    await flush();
     expect(textarea.value).toBe('Edited by me');
     click(button(shadow(), /^Undo$/));
+    await flush();
     expect(textarea.value).toBe('make a snake game in python');
   });
 

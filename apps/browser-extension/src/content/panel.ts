@@ -66,6 +66,9 @@ export interface PanelOptions {
   mountPoint?: () => Element;
 }
 
+/** The paste shortcut named in the rare "copied instead" notice. */
+const PASTE_KEYS = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘V' : 'Ctrl+V';
+
 /**
  * The floating sparkle and the review panel. Lives in a closed shadow root so
  * pages cannot read or click into it, and never changes the page's text until
@@ -276,7 +279,7 @@ export class MetaPromptPanel {
       this.phase = 'result';
       if (this.instant) {
         this.instant = false;
-        this.apply();
+        await this.apply();
         return;
       }
     } else if (this.instant) {
@@ -330,7 +333,7 @@ export class MetaPromptPanel {
     this.result = local.result;
     this.resultDraft = local.result.text;
     this.phase = 'result';
-    this.apply({
+    await this.apply({
       message: `${provider}: ${reason}. Used the local template instead.`,
       settings: SETTINGS_ERRORS.has(error.code) || error.code === 'CONSENT_REQUIRED',
     });
@@ -347,12 +350,12 @@ export class MetaPromptPanel {
   }
 
   /** Writes the result into the page. The only place MetaPrompt modifies a page. */
-  private apply(warning?: { message: string; settings: boolean }): void {
+  private async apply(warning?: { message: string; settings: boolean }): Promise<void> {
     if (!this.snapshot || !this.result) return;
     const text = this.resultDraft.trim() ? this.resultDraft : this.result.text;
     const snapshot = this.snapshot;
     const result = this.result;
-    const outcome = this.options.tracker.write(snapshot, text);
+    const outcome = await this.options.tracker.write(snapshot, text);
     if (outcome === 'replaced') {
       this.lastApplied = snapshot;
       this.close(false);
@@ -365,23 +368,24 @@ export class MetaPromptPanel {
       });
       return;
     }
-    void copyText(text).then((copied) => {
-      const reason =
-        outcome === 'conflict'
-          ? 'The text box changed after MetaPrompt read it, so nothing was replaced.'
-          : 'MetaPrompt could not place the text in this box.';
-      this.toast(copied ? `${reason} The result is copied — paste it with Ctrl+V.` : reason, { kind: 'error' });
-    });
+    // Only when the page's editor refused every way of inserting text.
+    const copied = await copyText(text);
+    const reason =
+      outcome === 'conflict'
+        ? 'The text box changed while MetaPrompt was working, so it was left as is.'
+        : 'This text box would not accept the text.';
+    this.toast(copied ? `${reason} The result is copied: press ${PASTE_KEYS} to paste it.` : reason, { kind: 'error' });
     if (this.context?.prefs.reviewFirst) {
       this.open();
       this.render();
     }
   }
 
-  private undo(): void {
-    if (!this.lastApplied) return;
-    const ok = this.options.tracker.restore(this.lastApplied);
+  private async undo(): Promise<void> {
+    const snapshot = this.lastApplied;
+    if (!snapshot) return;
     this.lastApplied = null;
+    const ok = await this.options.tracker.restore(snapshot);
     this.toast(ok ? 'Original text restored.' : 'Could not restore the original text.', { kind: ok ? 'info' : 'error' });
   }
 
@@ -421,7 +425,7 @@ export class MetaPromptPanel {
           this.close(true);
         } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && this.phase === 'result') {
           e.preventDefault();
-          this.apply();
+          void this.apply();
         }
       },
     });
@@ -458,7 +462,7 @@ export class MetaPromptPanel {
             type: 'button',
             onclick: trusted(() => {
               this.toastEl?.remove();
-              this.undo();
+              void this.undo();
             }),
           },
           'Undo',
@@ -754,7 +758,7 @@ export class MetaPromptPanel {
     return h(
       'div',
       { class: 'panel-actions' },
-      h('button', { class: 'primary-button', type: 'button', disabled: !ready, onclick: trusted(() => this.apply()) }, icon('arrow', 15), selection),
+      h('button', { class: 'primary-button', type: 'button', disabled: !ready, onclick: trusted(() => void this.apply()) }, icon('arrow', 15), selection),
       h(
         'button',
         { class: 'ghost-button', type: 'button', disabled: this.phase === 'loading' || !this.snapshot?.text.trim(), onclick: trusted(() => void this.rerun()) },

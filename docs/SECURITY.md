@@ -33,7 +33,7 @@ The background script treats content scripts as less trusted, following Chrome's
 
 - The sparkle and panel live in a **closed** shadow root, so page scripts cannot read or reach into them.
 - Clicks and key presses that a page synthesizes (`isTrusted === false`) are ignored.
-- The page's text changes only after you click the sparkle or press the shortcut (or, with **Review before replacing** on, after you click **Replace**). **Undo** restores the original. If the field changed while MetaPrompt was working, nothing is overwritten; the result is copied instead.
+- The page's text changes only after you click the sparkle or press the shortcut (or, with **Review before replacing** on, after you click **Replace**). **Undo** restores the original. If the field changed while MetaPrompt was working, nothing is overwritten; the result is copied instead. To place text, MetaPrompt uses the browser's insert-text command or a paste event sent only to that text box, and **Undo** sends Ctrl+Z (⌘Z) to that box. It writes to the clipboard only when a box refuses the text, and never reads the clipboard.
 - Each result names the engine that produced it (a provider name or the local template).
 - The UI is built with `createElement` and text nodes only (no `innerHTML`), which is safe with untrusted text and on pages that enforce Trusted Types.
 
