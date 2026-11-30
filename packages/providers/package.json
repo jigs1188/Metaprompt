@@ -1,0 +1,15 @@
+{
+  "name": "@metaprompt/providers",
+  "version": "3.0.0",
+  "private": true,
+  "description": "AI provider adapters for MetaPrompt: Gemini, OpenAI-compatible (OpenRouter, NVIDIA, custom) and Anthropic.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@metaprompt/core": "3.0.0"
+  }
+}
