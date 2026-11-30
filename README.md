@@ -2,18 +2,18 @@
 
 > **Your words. Reframed.** Turn rough ideas into great prompts and polish your messages, right where you type. Works offline with built-in templates, or with your own AI provider key. Free, open source, no sign-up.
 
-[![Firefox Add-on](https://img.shields.io/badge/Firefox-Add--on-CB7087.svg)](https://addons.mozilla.org/en-US/firefox/addon/metaprompt-ai-prompt-engineer/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-EDBECA.svg)](LICENSE)
-[![Manifest V3](https://img.shields.io/badge/Manifest-V3-FFD6DC.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
+[![Firefox Add-on](https://img.shields.io/badge/Firefox-Add--on-00587A.svg)](https://addons.mozilla.org/en-US/firefox/addon/metaprompt-ai-prompt-engineer/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-008891.svg)](LICENSE)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-0F3057.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
 
-MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and any other site you enable. Type a rough idea, press **Alt + Shift + P**, review the improved version, and replace your text with one click. Nothing changes until you say so.
+MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and any other site you enable. Type a rough idea, click the sparkle or press **Alt + Shift + P**, and your text is replaced with a better version. Changed your mind? Click **Undo**.
 
 <p>
-  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup, Optimize tab" width="260">
-  <img src="docs/screenshots/popup-refiner.png" alt="MetaPrompt popup, Refiner tab" width="260">
-  <img src="docs/screenshots/popup-settings-provider.png" alt="MetaPrompt popup, Settings tab with an AI provider" width="260">
+  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup, Optimize tab" width="250">
+  <img src="docs/screenshots/popup-refine.png" alt="MetaPrompt popup, Refine tab" width="250">
+  <img src="docs/screenshots/popup-settings.png" alt="MetaPrompt popup, Settings tab with an AI provider" width="250">
 </p>
-<p><img src="docs/screenshots/in-page-panel.png" alt="MetaPrompt review panel on a chat page" width="800"></p>
+<p><img src="docs/screenshots/click-to-replace.png" alt="MetaPrompt replaced the text in a chat box and offers Undo" width="800"></p>
 
 ---
 
@@ -25,7 +25,7 @@ MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and 
 | **Where by default** | ChatGPT, Gemini, Claude | LinkedIn and the sites you add |
 | **Options** | Auto, Expert Persona, Chain of Thought, Few-Shot, Zero-Shot, ReAct | Grammar Fix, Professional, Casual |
 
-You can switch between Optimize and Refine, and change the technique or tone, right in the panel for each run.
+Pick your default technique and tone in the popup. AI chat sites use Optimize and other sites use Refine by default; you can change both in Settings → More options.
 
 ### Two engines, your choice
 
@@ -42,7 +42,7 @@ You can switch between Optimize and Refine, and change the technique or tone, ri
 
 **Models are discovered live** from each provider, so new models show up without an extension update. MetaPrompt keeps "discovered" separate from "tested": **Test model** sends a tiny request to confirm a model really works with your key. If an endpoint cannot list models, enter the model ID manually.
 
-If a provider fails (bad key, rate limit, outage), MetaPrompt tells you what happened and offers **Retry** or **Use local engine**. It never switches providers or models behind your back.
+If a provider fails (bad key, no credits, rate limit, outage), MetaPrompt uses the local template instead, just like 2.x did, and the notice tells you exactly why, with a shortcut to Settings. It never switches providers or models behind your back.
 
 ---
 
@@ -79,16 +79,17 @@ Run the generated project in Xcode and enable MetaPrompt in Safari → Settings 
 1. Open ChatGPT, Gemini, Claude, LinkedIn, or a site you enabled.
 2. Type your idea in the message box. To improve only part of it, select that part.
 3. Click the **sparkle** in the bottom-right corner, or press **Alt + Shift + P**.
-4. Review the result. You can edit it, switch the technique or tone, or regenerate.
-5. Click **Replace in input** (or **Replace selection**). Changed your mind? Click **Undo**.
+4. Your text is replaced. A small notice says which engine was used; click **Undo** to get your original back.
+
+Prefer to look before replacing? Turn on **Review before replacing** in Settings → More options.
 
 ### Add your own sites
 
-Popup → **Refiner** → **Custom external sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
+Popup → **Refine** → **Your sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
 
 ### Connect an AI provider
 
-Popup → **Settings** → **AI provider** → choose a provider → paste your key → **Save & use**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test model**. The first time you send text to a provider, MetaPrompt asks you to confirm where your text goes.
+Popup → **Settings** → choose a provider → paste your key → **Save key**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test**. To go back to local templates, click **Clear**.
 
 For **Ollama** or **LM Studio**, choose **Custom**, set the base URL (for example `http://localhost:11434/v1`), and tick **Local or private network**. Your local server must allow browser-extension origins: Ollama needs `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*`, and LM Studio needs **Enable CORS**. Firefox upgrades plain `http://` requests to `https://` for addresses other than `localhost`, so use `localhost` or https for servers on your network.
 
@@ -108,9 +109,9 @@ For **Ollama** or **LM Studio**, choose **Custom**, set the base URL (for exampl
 ## Privacy and security
 
 - **Local by default.** In local mode nothing leaves your browser.
-- **You choose where text goes.** With a provider, your text is sent only to that provider, only when you run MetaPrompt, and only after you confirm the first time. Firefox 140+ also asks for its built-in data-sharing permission.
+- **You choose where text goes.** With a provider key saved, your text is sent only to that provider, and only when you click the sparkle or press the shortcut. Every result tells you which engine produced it. Firefox 140+ also asks for its built-in data-sharing permission.
 - **Keys stay on your device.** Keys are stored in local extension storage (never synced), or only for the current browser session if you turn off **Remember API keys**. They are sent in request headers, never in URLs, and never given to the scripts that run on web pages.
-- **No chat history by default.** You can opt in to send the last few chat messages as context, per request.
+- **No chat history by default.** You can opt in to send the last few chat messages as context.
 - **No accounts, analytics or tracking.** Fonts and icons are bundled; the extension makes no third-party requests of its own.
 
 Details, including remaining limitations: [docs/SECURITY.md](docs/SECURITY.md).
@@ -121,9 +122,8 @@ Details, including remaining limitations: [docs/SECURITY.md](docs/SECURITY.md).
 
 Your settings move over automatically. A few things change; see [CHANGELOG.md](CHANGELOG.md) for the full list.
 
-- Your Gemini key moves to local-only storage and is removed from browser sync. Other devices that synced it need the key again.
-- If you used **Auto** model selection, pick a Gemini model once in Settings. MetaPrompt no longer cycles through a hidden list of models.
-- MetaPrompt now shows the result for review before replacing your text. Turn off **Review before replacing** in Settings for the old one-click behaviour, with Undo.
+- Your Gemini key moves to local-only storage. The synced copy is removed from browser sync after 14 days, so your other browsers can upgrade first.
+- If you used **Auto** model selection, pick a Gemini model once in Settings. Until you do, MetaPrompt uses the local template and tells you so. It no longer cycles through a hidden list of models, most of which Google has retired.
 - Firefox 140 or later is required.
 
 ---
@@ -150,8 +150,8 @@ Load `dist/firefox` in Firefox via `about:debugging#/runtime/this-firefox` → *
 packages/core/          @metaprompt/core: techniques, local engine, instructions, contracts, validation
 packages/providers/     @metaprompt/providers: Gemini, OpenAI-compatible and Anthropic adapters
 apps/browser-extension/
-  src/background/       storage, migration, provider routing, consent, message router
-  src/content/          sparkle button, review panel, text-field handling
+  src/background/       storage, migration, provider routing, message router
+  src/content/          sparkle button, replace/undo, optional review panel, text-field handling
   src/ui/               popup and options page, design tokens
   src/shared/           messages, platforms, icons, DOM helpers
   test/                 background, content (DOM) and popup integration tests
@@ -165,11 +165,11 @@ The core package has no browser or vendor dependencies, so it can be reused by f
 ## Troubleshooting
 
 - **The sparkle doesn't appear.** Make sure you're on a supported or enabled site, then reload the page. After updating the extension, reload tabs that were already open.
-- **"Choose a model first".** Open Settings and pick a model for your provider.
+- **"Used the local template instead".** The notice names the reason, such as no model chosen, no credits, or a rate limit. Click **Settings** in the notice to fix it.
 - **"API key rejected".** Re-copy the whole key from the provider's console and save it again in Settings. Use **Test** to check it.
 - **"Rate limit reached".** Wait and retry, pick another model, or use the local engine.
 - **A local server doesn't respond.** Check the base URL, the **Local or private network** option, and your server's CORS / allowed-origins setting.
-- **"The text box changed".** MetaPrompt won't overwrite text you edited after starting. The result is copied to your clipboard so you can paste it.
+- **"The text box changed".** MetaPrompt won't overwrite text you edited while it was working. The result is copied to your clipboard so you can paste it.
 
 ---
 
@@ -181,4 +181,4 @@ Pull requests are welcome, especially for new site integrations, better local te
 
 MIT — see [LICENSE](LICENSE).
 
-Bundled fonts: Instrument Serif, Manrope and JetBrains Mono (SIL Open Font License 1.1). Icons: [Remix Icon](https://remixicon.com) (Apache License 2.0).
+Bundled fonts: Instrument Serif, Manrope and JetBrains Mono (SIL Open Font License 1.1). Icons: [Remix Icon](https://remixicon.com) (Apache License 2.0). Provider logos for NVIDIA, OpenRouter and Anthropic come from [Simple Icons](https://simpleicons.org) (CC0); the logos are trademarks of their owners and identify those providers only.
