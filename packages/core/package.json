@@ -1,0 +1,12 @@
+{
+  "name": "@metaprompt/core",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Provider-agnostic prompt-engineering core for MetaPrompt: techniques, local engine, contracts, validation.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@metaprompt/browser-extension",
+  "version": "3.0.0",
+  "private": true,
+  "description": "MetaPrompt browser extension for Firefox and Chromium-based browsers.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@metaprompt/core": "3.0.0",
+    "@metaprompt/providers": "3.0.0"
+  }
+}

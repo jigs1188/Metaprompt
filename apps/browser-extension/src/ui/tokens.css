@@ -1,0 +1,279 @@
+/*
+ * MetaPrompt design tokens. Shared by the popup/options page and the in-page
+ * panel (inside a closed shadow root).
+ *
+ * Palette: #0F3057 navy · #00587A deep blue · #008891 teal · #E7E7DE stone.
+ * Text on filled buttons uses #00587A with white (7.8:1); accent text uses
+ * #00587A on light surfaces and a lighter teal (#5CC8CE) on dark ones.
+ * Typography: Instrument Serif (display), Manrope (UI), JetBrains Mono (labels).
+ */
+.mp-theme {
+  --canvas: #e7e7de;
+  --surface: #fbfbf8;
+  --surface-raised: #f2f2ec;
+  --surface-hover: #e8efef;
+  --border: #d4d8d1;
+  --border-strong: #9fc1c5;
+  --border-subtle: #e5e6df;
+  --text: #0f3057;
+  --secondary: #34506f;
+  --muted: #5d7186;
+  --accent: #008891;
+  --accent-ink: #00587a;
+  --accent-soft: #cfe8e9;
+  --accent-wash: #eaf5f5;
+  --selected: #e2f1f2;
+  --primary: #00587a;
+  --primary-hover: #0f3057;
+  --on-primary: #ffffff;
+  --brand-mark: #0f3057;
+  --on-brand: #e7e7de;
+  --green: #2e7d55;
+  --warning: #9a6417;
+  --danger: #b23a48;
+  --shadow: 0 10px 30px rgba(15, 48, 87, 0.16), 0 2px 6px rgba(15, 48, 87, 0.08);
+
+  --font-sans: 'MetaPrompt Manrope', 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'MetaPrompt Serif', 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-mono: 'MetaPrompt Mono', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+  color-scheme: light;
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+.mp-theme[data-theme='dark'] {
+  --canvas: #0a2140;
+  --surface: #0f3057;
+  --surface-raised: #143965;
+  --surface-hover: #1a4373;
+  --border: #24507f;
+  --border-strong: #2f6f8f;
+  --border-subtle: #1b416c;
+  --text: #e7e7de;
+  --secondary: #bccad6;
+  --muted: #92a9bd;
+  --accent: #008891;
+  --accent-ink: #5cc8ce;
+  --accent-soft: rgba(0, 136, 145, 0.3);
+  --accent-wash: rgba(0, 136, 145, 0.14);
+  --selected: rgba(0, 136, 145, 0.22);
+  --primary: #00587a;
+  --primary-hover: #006a92;
+  --on-primary: #ffffff;
+  --brand-mark: #008891;
+  --on-brand: #e7e7de;
+  --green: #7fd1a3;
+  --warning: #e9b872;
+  --danger: #f2a0aa;
+  --shadow: 0 12px 34px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+/* ── Shared primitives ───────────────────────────────────────────────── */
+.mp-theme .ui-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  fill: currentColor;
+  vertical-align: middle;
+}
+
+.mp-theme .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mp-theme .brand-mark {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-mark);
+  color: var(--on-brand);
+  border-radius: 6px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.mp-theme .monogram {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 38px;
+  line-height: 1;
+  margin-top: -9px;
+  margin-left: -2px;
+}
+.mp-theme .brand-name {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: -0.2px;
+  line-height: 1;
+}
+.mp-theme .brand-period {
+  color: var(--accent);
+}
+.mp-theme .brand-subtitle {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--secondary);
+}
+
+.mp-theme .icon-button {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mp-theme .icon-button:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.mp-theme .primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 650 12.5px/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mp-theme .primary-button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.mp-theme .primary-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.mp-theme .ghost-button,
+.mp-theme .quiet-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--secondary);
+  font: 600 12.5px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mp-theme .quiet-button {
+  border-color: transparent;
+  background: transparent;
+}
+.mp-theme .ghost-button:hover:not(:disabled),
+.mp-theme .quiet-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.mp-theme button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mp-theme button:focus-visible,
+.mp-theme a:focus-visible,
+.mp-theme summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mp-theme input:focus-visible,
+.mp-theme select:focus-visible,
+.mp-theme textarea:focus-visible {
+  outline: none;
+}
+
+.mp-theme .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--green);
+  flex-shrink: 0;
+}
+.mp-theme .status-dot.warn {
+  background: var(--warning);
+}
+.mp-theme .status-dot.rose {
+  background: var(--accent);
+}
+
+.mp-theme .shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  background: var(--surface);
+  color: var(--secondary);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 400 11px/1.2 var(--font-mono);
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+.mp-theme .shortcut > span {
+  color: var(--muted);
+}
+
+.mp-theme .micro-label,
+.mp-theme .section-label {
+  font: 500 10.5px/1.3 var(--font-mono);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+@keyframes mp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes mp-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes mp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.mp-theme .spinning {
+  animation: mp-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-theme *,
+  .mp-theme *::before,
+  .mp-theme *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

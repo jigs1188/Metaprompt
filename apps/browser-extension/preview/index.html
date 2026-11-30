@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MetaPrompt preview</title>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="popup.css" />
+    <style>
+      html, body { background: #dcdcd2; }
+      body[data-mode] { width: auto; min-height: 100vh; padding: 28px; }
+      .stage { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+      #popup-frame { width: 380px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+      #chat { position: relative; flex: 1; min-width: 420px; height: 760px; border-radius: 14px; background: #0b1e36; color: #e7e7de; padding: 28px; transform: translateZ(0); overflow: hidden; }
+      #chat h2 { font: 400 34px/1.1 var(--font-serif); }
+      #chat p { margin-top: 8px; color: #9fb3c6; }
+      #composer { position: absolute; left: 24px; right: 24px; bottom: 24px; height: 96px; padding: 12px; border-radius: 12px; border: 1px solid #24507f; background: #12304f; color: #e7e7de; font: 400 14px/1.5 var(--font-sans); resize: none; }
+      .label { font: 500 11px var(--font-mono); letter-spacing: 1px; text-transform: uppercase; color: #5d7186; margin-bottom: 8px; }
+      /* ?view=settings: the options page on its own, as in its browser tab. */
+      html:has(body[data-mode='page']), body[data-mode='page'] { background: var(--canvas); }
+      body[data-mode='page'] { padding: 48px 16px; }
+      body[data-mode='page'] .stage { display: block; }
+      body[data-mode='page'] .label, body[data-mode='page'] .chat-column { display: none; }
+      body[data-mode='page'] #popup-frame { width: auto; border: 0; border-radius: 0; overflow: visible; box-shadow: none; }
+    </style>
+  </head>
+  <body class="mp-theme" data-mode="popup" data-theme="light">
+    <div class="stage">
+      <div>
+        <div class="label">Toolbar popup</div>
+        <div id="popup-frame"><div id="root"></div></div>
+      </div>
+      <div class="chat-column" style="flex: 1">
+        <div class="label">In-page panel (ChatGPT-like page)</div>
+        <div id="chat">
+          <h2>Where should we begin?</h2>
+          <p>Type an idea below, then press Alt + Shift + P or click the sparkle.</p>
+          <textarea id="composer" aria-label="Chat prompt">Build me a website.</textarea>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="preview.js"></script>
+  </body>
+</html>
