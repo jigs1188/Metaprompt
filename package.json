@@ -1,24 +1,52 @@
 {
-  "name": "exts",
-  "version": "1.0.0",
-  "description": "> **Turn any vague idea into a master-class prompt instantly. Free. Open source. No sign-up.**",
-  "main": "background.js",
+  "name": "metaprompt",
+  "version": "3.0.0",
+  "private": true,
+  "description": "MetaPrompt – AI prompt engineer & optimizer. Local templates or your own AI provider.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "build": "node build.js"
+    "build": "node scripts/build.cjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "check": "npm run typecheck && npm test && npm run build && npm run lint:firefox"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jigs1188/exts.git"
+    "url": "git+https://github.com/jigs1188/Metaprompt.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/jigs1188/exts/issues"
+    "url": "https://github.com/jigs1188/Metaprompt/issues"
   },
-  "homepage": "https://github.com/jigs1188/exts#readme",
-  "dependencies": {
-    "archiver": "^7.0.1"
+  "homepage": "https://github.com/jigs1188/Metaprompt#readme",
+  "keywords": [
+    "prompt-engineering",
+    "browser-extension",
+    "firefox",
+    "chrome",
+    "gemini",
+    "openrouter",
+    "anthropic"
+  ],
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "archiver": "^7.0.1",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "remixicon": "^4.9.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.8.0"
   }
 }
