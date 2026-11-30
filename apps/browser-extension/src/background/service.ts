@@ -554,7 +554,13 @@ export class BackgroundService {
       if (!preset.baseUrlEditable && input.headers.some((h) => h.name.trim() || h.value.trim())) {
         throw new MetaPromptError('INVALID_CONFIG', 'Custom headers are only available for custom endpoints.');
       }
-      const headers = validateCustomHeaders(input.headers);
+      // The editor never shows saved header values; a blank value means "keep the saved one".
+      const previous = secrets.headers ?? {};
+      const merged = input.headers.map((entry) => {
+        const name = entry.name.trim();
+        return !entry.value.trim() && previous[name] !== undefined ? { name, value: previous[name] } : entry;
+      });
+      const headers = validateCustomHeaders(merged);
       if (!headers.ok) throw new MetaPromptError('INVALID_CONFIG', headers.reason);
       secrets.headers = headers.headers;
       next.customHeaderNames = Object.keys(headers.headers);

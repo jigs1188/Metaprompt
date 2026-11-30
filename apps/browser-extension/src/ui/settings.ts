@@ -78,6 +78,12 @@ const PROTOCOL_LABELS: Record<Protocol, string> = {
   gemini: 'Gemini-compatible (generateContent)',
 };
 
+const DEFAULT_AUTH: Record<Protocol, AuthStyle> = {
+  openai: 'bearer',
+  anthropic: 'x-api-key',
+  gemini: 'x-goog-api-key',
+};
+
 const AUTH_LABELS: Record<AuthStyle, string> = {
   bearer: 'Authorization: Bearer <key>',
   'x-api-key': 'x-api-key: <key>',
@@ -410,22 +416,30 @@ function editorView(app: App, ed: EditorState, ui: UiState): HTMLElement {
           h('label', { for: 'mp-protocol' }, 'API format'),
           h(
             'select',
-            { id: 'mp-protocol', onchange: (e: Event) => { bind('protocol')(e); app.render(); } },
+            {
+              id: 'mp-protocol',
+              onchange: (e: Event) => {
+                bind('protocol')(e);
+                // Sensible default auth header for each API format; still editable below.
+                ed.authStyle = DEFAULT_AUTH[ed.protocol];
+                app.render();
+              },
+            },
             (['openai', 'anthropic', 'gemini'] as Protocol[]).map((p) => h('option', { value: p, selected: ed.protocol === p }, PROTOCOL_LABELS[p])),
           ),
         ),
-        ed.protocol === 'openai'
-          ? h(
-              'div',
-              { class: 'field' },
-              h('label', { for: 'mp-auth' }, 'Send key as'),
-              h(
-                'select',
-                { id: 'mp-auth', onchange: bind('authStyle') },
-                (['bearer', 'api-key', 'x-api-key', 'none'] as AuthStyle[]).map((a) => h('option', { value: a, selected: ed.authStyle === a }, AUTH_LABELS[a])),
-              ),
-            )
-          : null,
+        h(
+          'div',
+          { class: 'field' },
+          h('label', { for: 'mp-auth' }, 'Send key as'),
+          h(
+            'select',
+            { id: 'mp-auth', onchange: bind('authStyle') },
+            (['bearer', 'x-api-key', 'api-key', 'x-goog-api-key', 'none'] as AuthStyle[]).map((a) =>
+              h('option', { value: a, selected: ed.authStyle === a }, AUTH_LABELS[a]),
+            ),
+          ),
+        ),
         h(
           'label',
           { class: 'check-row' },

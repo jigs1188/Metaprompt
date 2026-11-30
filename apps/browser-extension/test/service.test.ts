@@ -265,6 +265,31 @@ describe('provider configuration', () => {
     expect(badHeader.error.message).toContain('cannot be overridden');
   });
 
+  it('keeps saved header values when the editor sends them back blank', async () => {
+    const t = await setup();
+    const saved = await t.ui<{ ok: true } & SaveProviderResult>({
+      type: 'ui/saveProvider',
+      draft: { presetId: 'custom', name: 'Gateway', baseUrl: 'https://llm.example.com/v1', protocol: 'anthropic', authStyle: 'x-api-key' },
+      apiKey: 'gw-key',
+      headers: [
+        { name: 'X-Org', value: 'acme' },
+        { name: 'X-Team', value: 'blue' },
+      ],
+    });
+    const id = saved.provider.config.id;
+    // The editor shows saved headers with blank values; only X-Team was retyped.
+    await t.ui({
+      type: 'ui/saveProvider',
+      draft: { id, presetId: 'custom', name: 'Gateway', baseUrl: 'https://llm.example.com/v1' },
+      headers: [
+        { name: 'X-Org', value: '' },
+        { name: 'X-Team', value: 'green' },
+      ],
+    });
+    expect((await t.store.getSecrets(id)).headers).toEqual({ 'X-Org': 'acme', 'X-Team': 'green' });
+    expect((await t.store.getProvider(id))?.authStyle).toBe('x-api-key');
+  });
+
   it('fixes preset endpoints so they cannot be redirected', async () => {
     const t = await setup();
     const saved = await t.ui<{ ok: true } & SaveProviderResult>({
