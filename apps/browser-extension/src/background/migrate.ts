@@ -47,12 +47,11 @@ export async function migrate(api: ExtensionApi, store: Store): Promise<Migratio
   // Preferences: 2.x stored one global chip that was either a technique or a tone.
   const prefs: Partial<Prefs> = {};
   const technique = legacySync.selectedTechnique;
-  if (legacySync.selectedMode === 'refine') {
-    // 2.x applied the chosen mode on every site.
-    prefs.aiSitesAction = 'refine';
-    prefs.otherSitesAction = 'refine';
-    if (isRefineToneId(technique)) prefs.defaultTone = technique;
+  if (legacySync.selectedMode === 'refine' && isRefineToneId(technique)) {
+    prefs.mode = 'refine';
+    prefs.defaultTone = technique;
   } else if (isTechniqueId(technique)) {
+    prefs.mode = 'optimize';
     prefs.defaultTechnique = technique;
   }
   if (Object.keys(prefs).length) await store.setPrefs(prefs);

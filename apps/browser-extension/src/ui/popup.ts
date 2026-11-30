@@ -10,15 +10,11 @@ import { getApi } from '../shared/browser.ts';
 import { h, icon, replaceChildren } from '../shared/dom.ts';
 import type { IconName } from '../shared/icons.generated.ts';
 import type { UiMessage, UiState } from '../shared/messages.ts';
-import { AI_PLATFORMS, PLATFORMS } from '../shared/platforms.ts';
 import type { Prefs } from '../shared/state.ts';
 import { activeProvider, createSettingsState, renderSettings, type SettingsState } from './settings.ts';
 
-export type Tab = 'optimize' | 'refiner' | 'settings';
-
 export interface AppState {
   ui: UiState | null;
-  tab: Tab;
   siteDraft: string;
   siteError: string;
   settings: SettingsState;
@@ -58,7 +54,6 @@ const app: App = {
   pageMode,
   state: {
     ui: null,
-    tab: pageMode ? 'settings' : 'optimize',
     siteDraft: '',
     siteError: '',
     settings: createSettingsState(),
@@ -125,9 +120,17 @@ export function brand(): HTMLElement {
       'div',
       null,
       h('span', { class: 'brand-name' }, 'MetaPrompt', h('span', { class: 'brand-period' }, '.')),
-      h('span', { class: 'brand-subtitle' }, 'Prompt engineer & writing refiner'),
+      h('span', { class: 'brand-subtitle' }, pageMode ? 'Settings' : 'Prompt engineer & writing refiner'),
     ),
   );
+}
+
+/** Settings live on the options page, in its own tab. Close the popup once it has opened. */
+function openSettings(): void {
+  void api.runtime
+    .openOptionsPage()
+    .catch(() => undefined)
+    .then(() => window.close());
 }
 
 function header(): HTMLElement {
@@ -137,39 +140,20 @@ function header(): HTMLElement {
     { class: 'popup-header' },
     brand(),
     h(
-      'button',
-      {
-        class: 'icon-button',
-        'aria-label': dark ? 'Use light theme' : 'Use dark theme',
-        title: dark ? 'Light theme' : 'Dark theme',
-        onclick: () => void app.savePrefs({ theme: dark ? 'light' : 'dark' }),
-      },
-      icon(dark ? 'sun' : 'moon', 17),
-    ),
-  );
-}
-
-function tabs(): HTMLElement {
-  const items: Array<[Tab, string]> = [
-    ['optimize', 'Optimize'],
-    ['refiner', 'Refine'],
-    ['settings', 'Settings'],
-  ];
-  return h(
-    'nav',
-    { class: 'popup-tabs', 'aria-label': 'MetaPrompt sections' },
-    items.map(([id, label]) =>
+      'div',
+      { class: 'header-actions' },
+      pageMode
+        ? null
+        : h('button', { class: 'icon-button', 'aria-label': 'Open settings', title: 'Settings', onclick: openSettings }, icon('settings', 17)),
       h(
         'button',
         {
-          class: app.state.tab === id ? 'active' : '',
-          'aria-current': app.state.tab === id ? 'page' : undefined,
-          onclick: () => {
-            app.state.tab = id;
-            render();
-          },
+          class: 'icon-button',
+          'aria-label': dark ? 'Use light theme' : 'Use dark theme',
+          title: dark ? 'Light theme' : 'Dark theme',
+          onclick: () => void app.savePrefs({ theme: dark ? 'light' : 'dark' }),
         },
-        label,
+        icon(dark ? 'sun' : 'moon', 17),
       ),
     ),
   );
@@ -185,14 +169,13 @@ function footer(): HTMLElement {
   );
 }
 
-function sectionLabel(text: string): HTMLElement {
-  return h('div', { class: 'section-label' }, h('span', null, text));
+function sectionLabel(text: string, detail?: string): HTMLElement {
+  return h('div', { class: 'section-label' }, h('span', null, text), detail ? h('span', { class: 'label-detail' }, detail) : null);
 }
 
 /** One quiet line: which engine MetaPrompt will use, and the shortcut. */
 function statusLine(ui: UiState): HTMLElement {
   const provider = activeProvider(ui);
-  const configured = ui.providers.find((p) => p.config.id === ui.engine.activeProviderId);
   let label: HTMLElement;
   if (provider && provider.config.selectedModelId) {
     label = h(
@@ -202,13 +185,19 @@ function statusLine(ui: UiState): HTMLElement {
       h('span', { class: 'truncate' }, `${provider.config.name} · ${provider.config.selectedModelId}`),
     );
   } else if (provider) {
-    label = h('span', { class: 'engine warn' }, h('i', { class: 'status-dot warn' }), `Choose a ${provider.config.name} model in Settings`);
+    label = h(
+      'button',
+      { class: 'engine warn', onclick: openSettings },
+      h('i', { class: 'status-dot warn' }),
+      `Choose a ${provider.config.name} model`,
+    );
   } else {
     label = h(
-      'span',
-      { class: 'engine', title: configured ? `${configured.config.name} has no key, so local templates are used` : undefined },
+      'button',
+      { class: 'engine', title: 'Add an AI provider key in Settings', onclick: openSettings },
       h('i', { class: 'status-dot' }),
       'Local templates',
+      h('span', { class: 'engine-hint' }, '· Add AI key'),
     );
   }
   return h(
@@ -219,70 +208,33 @@ function statusLine(ui: UiState): HTMLElement {
   );
 }
 
-/* ── Optimize ────────────────────────────────────────────────────────── */
+/* ── Main view: one selection for every site, like 2.x ───────────────── */
 
-function optimizeTab(ui: UiState): HTMLElement {
-  const selected = ui.prefs.defaultTechnique;
+function choiceCard(params: {
+  selected: boolean;
+  iconName: IconName;
+  label: string;
+  summary: string;
+  title: string;
+  onclick: () => void;
+}): HTMLElement {
   return h(
-    'div',
-    { class: 'tab-content' },
-    statusLine(ui),
-    h(
-      'section',
-      null,
-      sectionLabel('Technique'),
-      h(
-        'div',
-        { class: 'technique-grid', role: 'radiogroup', 'aria-label': 'Prompt technique' },
-        TECHNIQUES.map((t) =>
-          h(
-            'button',
-            {
-              class: `technique-card ${selected === t.id ? 'selected' : ''}`,
-              role: 'radio',
-              'aria-checked': selected === t.id ? 'true' : 'false',
-              title: t.description,
-              onclick: () => void app.savePrefs({ defaultTechnique: t.id }),
-            },
-            h('span', { class: 'technique-icon' }, icon(TECHNIQUE_ICONS[t.id], 17)),
-            h('strong', null, t.label),
-            h('span', { class: 'technique-description' }, t.summary),
-          ),
-        ),
-      ),
-    ),
-    h(
-      'p',
-      { class: 'hint' },
-      `Works on ${AI_PLATFORMS.map((p) => p.name).join(', ')} and your own sites. Type an idea, then click the sparkle.`,
-    ),
+    'button',
+    {
+      class: `choice ${params.selected ? 'selected' : ''}`,
+      role: 'radio',
+      'aria-checked': params.selected ? 'true' : 'false',
+      title: params.title,
+      onclick: params.onclick,
+    },
+    h('span', { class: 'choice-icon' }, icon(params.iconName, 18)),
+    h('strong', null, params.label),
+    h('span', { class: 'choice-summary' }, params.summary),
   );
 }
 
-/* ── Refine ──────────────────────────────────────────────────────────── */
-
-async function addSite(): Promise<void> {
-  const domain = app.state.siteDraft.trim();
-  if (!domain) {
-    app.state.siteError = 'Enter a domain, like mail.google.com';
-    render();
-    return;
-  }
-  const response = await app.send<{ sites: string[] }>({ type: 'ui/addSite', domain });
-  if (response.ok && app.state.ui) {
-    app.state.ui.sites = response.sites;
-    app.state.siteDraft = '';
-    app.state.siteError = '';
-    app.toast('Site enabled. MetaPrompt works there now.');
-  } else {
-    app.state.siteError = response.error?.message ?? 'Could not add that site.';
-  }
-  render();
-}
-
-function refinerTab(ui: UiState): HTMLElement {
-  const selected = ui.prefs.defaultTone;
-  const builtIn = PLATFORMS.filter((p) => p.kind === 'other').map((p) => p.name);
+function mainView(ui: UiState): HTMLElement {
+  const { mode, defaultTechnique, defaultTone } = ui.prefs;
   return h(
     'div',
     { class: 'tab-content' },
@@ -290,81 +242,42 @@ function refinerTab(ui: UiState): HTMLElement {
     h(
       'section',
       null,
-      sectionLabel('Tone'),
+      sectionLabel('Prompt technique', 'For AI chats'),
       h(
         'div',
-        { class: 'tone-list', role: 'radiogroup', 'aria-label': 'Refine tone' },
-        REFINE_TONES.map((t) =>
-          h(
-            'button',
-            {
-              class: `tone-card ${selected === t.id ? 'selected' : ''}`,
-              role: 'radio',
-              'aria-checked': selected === t.id ? 'true' : 'false',
-              title: t.description,
-              onclick: () => void app.savePrefs({ defaultTone: t.id }),
-            },
-            h('span', { class: 'tone-icon' }, icon(TONE_ICONS[t.id], 17)),
-            h('span', { class: 'tone-copy' }, h('strong', null, t.label), h('span', null, t.summary)),
-            h('span', { class: `radio ${selected === t.id ? 'checked' : ''}` }, selected === t.id ? h('span') : null),
-          ),
+        { class: 'choice-grid', role: 'radiogroup', 'aria-label': 'Prompt technique' },
+        TECHNIQUES.map((t) =>
+          choiceCard({
+            selected: mode === 'optimize' && defaultTechnique === t.id,
+            iconName: TECHNIQUE_ICONS[t.id],
+            label: t.label,
+            summary: t.summary,
+            title: t.description,
+            onclick: () => void app.savePrefs({ mode: 'optimize', defaultTechnique: t.id }),
+          }),
         ),
       ),
     ),
     h(
       'section',
       null,
-      sectionLabel('Your sites'),
+      sectionLabel('Response refiner', 'For messages'),
       h(
-        'form',
-        {
-          class: 'inline-form',
-          onsubmit: (event: Event) => {
-            event.preventDefault();
-            void addSite();
-          },
-        },
-        h('input', {
-          'aria-label': 'Website domain',
-          placeholder: 'e.g. mail.google.com',
-          value: app.state.siteDraft,
-          autocomplete: 'off',
-          spellcheck: 'false',
-          oninput: (event: Event) => {
-            app.state.siteDraft = (event.target as HTMLInputElement).value;
-            app.state.siteError = '';
-          },
-        }),
-        h('button', { class: 'add-button', type: 'submit' }, 'Add'),
+        'div',
+        { class: 'choice-grid', role: 'radiogroup', 'aria-label': 'Response refiner tone' },
+        REFINE_TONES.map((t) =>
+          choiceCard({
+            selected: mode === 'refine' && defaultTone === t.id,
+            iconName: TONE_ICONS[t.id],
+            label: t.label,
+            summary: t.summary,
+            title: t.description,
+            onclick: () => void app.savePrefs({ mode: 'refine', defaultTone: t.id }),
+          }),
+        ),
       ),
-      app.state.siteError ? h('p', { class: 'field-error', role: 'alert' }, app.state.siteError) : null,
-      ui.sites.length
-        ? h(
-            'div',
-            { class: 'chips' },
-            ui.sites.map((site) =>
-              h(
-                'span',
-                { class: 'chip' },
-                site,
-                h(
-                  'button',
-                  {
-                    'aria-label': `Remove ${site}`,
-                    onclick: async () => {
-                      const response = await app.send<{ sites: string[] }>({ type: 'ui/removeSite', domain: site });
-                      if (response.ok && app.state.ui) app.state.ui.sites = response.sites;
-                      render();
-                    },
-                  },
-                  icon('close', 12),
-                ),
-              ),
-            ),
-          )
-        : null,
-      h('p', { class: 'hint' }, `${builtIn.join(', ')} works out of the box. Select text or click into a message box, then press Alt + Shift + P.`),
     ),
+    h('p', { class: 'hint' }, 'Your choice applies on every site. Type or select text, then click the sparkle or press Alt + Shift + P.'),
   );
 }
 
@@ -375,21 +288,14 @@ function render(): void {
   let content: HTMLElement;
   if (!ui) {
     content = h('div', { class: 'tab-content' }, h('p', { class: app.state.loadError ? 'field-error' : 'hint' }, app.state.loadError ?? 'Loading…'));
-  } else if (app.state.tab === 'optimize') {
-    content = optimizeTab(ui);
-  } else if (app.state.tab === 'refiner') {
-    content = refinerTab(ui);
-  } else {
+  } else if (pageMode) {
     content = renderSettings(app, ui);
+  } else {
+    content = mainView(ui);
   }
-  const frame = h('div', { class: 'app' }, header(), tabs(), content, footer());
+  const frame = h('div', { class: 'app' }, header(), content, footer());
   const intro = pageMode
-    ? h(
-        'div',
-        { class: 'page-intro' },
-        h('h1', null, 'Your words. ', h('em', null, 'Reframed.')),
-        h('p', null, 'MetaPrompt settings'),
-      )
+    ? h('div', { class: 'page-intro' }, h('h1', null, 'Your words. ', h('em', null, 'Reframed.')))
     : null;
   replaceChildren(root, intro, frame);
 }

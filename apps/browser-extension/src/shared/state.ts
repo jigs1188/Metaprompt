@@ -18,12 +18,13 @@ export type KeyStorageMode = 'persistent' | 'session';
 
 /** Non-secret preferences. Synced across the user's browsers when sync is available. */
 export interface Prefs {
+  /**
+   * What the sparkle does on every site, like 2.x: the selected chip is either
+   * a prompt technique (optimize) or a refiner tone (refine).
+   */
+  mode: Operation;
   defaultTechnique: TechniqueId;
   defaultTone: RefineToneId;
-  /** Action on ChatGPT, Gemini and Claude. */
-  aiSitesAction: Operation;
-  /** Action on LinkedIn and custom sites. */
-  otherSitesAction: Operation;
   /**
    * Show the result in a review panel before replacing. Off by default: like
    * 2.x, MetaPrompt replaces the text directly and offers Undo.
@@ -35,10 +36,9 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Readonly<Prefs> = {
+  mode: 'optimize',
   defaultTechnique: DEFAULT_TECHNIQUE,
   defaultTone: DEFAULT_TONE,
-  aiSitesAction: 'optimize',
-  otherSitesAction: 'refine',
   reviewFirst: false,
   includeHistory: false,
   theme: 'light',
@@ -47,10 +47,9 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
 export function sanitizePrefs(raw: unknown): Prefs {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
+    mode: isOperation(r.mode) ? r.mode : DEFAULT_PREFS.mode,
     defaultTechnique: isTechniqueId(r.defaultTechnique) ? r.defaultTechnique : DEFAULT_PREFS.defaultTechnique,
     defaultTone: isRefineToneId(r.defaultTone) ? r.defaultTone : DEFAULT_PREFS.defaultTone,
-    aiSitesAction: isOperation(r.aiSitesAction) ? r.aiSitesAction : DEFAULT_PREFS.aiSitesAction,
-    otherSitesAction: isOperation(r.otherSitesAction) ? r.otherSitesAction : DEFAULT_PREFS.otherSitesAction,
     reviewFirst: typeof r.reviewFirst === 'boolean' ? r.reviewFirst : DEFAULT_PREFS.reviewFirst,
     includeHistory: typeof r.includeHistory === 'boolean' ? r.includeHistory : DEFAULT_PREFS.includeHistory,
     theme: r.theme === 'light' || r.theme === 'dark' || r.theme === 'system' ? r.theme : DEFAULT_PREFS.theme,

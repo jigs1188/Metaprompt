@@ -6,12 +6,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-008891.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-0F3057.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
 
-MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and any other site you enable. Type a rough idea, click the sparkle or press **Alt + Shift + P**, and your text is replaced with a better version. Changed your mind? Click **Undo**.
+MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and any other site you enable. Pick a prompt technique or a writing tone in the popup, type a rough idea, then click the sparkle or press **Alt + Shift + P**. Your text is replaced with a better version. Changed your mind? Click **Undo**.
 
 <p>
-  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup, Optimize tab" width="250">
-  <img src="docs/screenshots/popup-refine.png" alt="MetaPrompt popup, Refine tab" width="250">
-  <img src="docs/screenshots/popup-settings.png" alt="MetaPrompt popup, Settings tab with an AI provider" width="250">
+  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup with prompt techniques and refiner tones on one screen, Auto selected" width="250">
+  <img src="docs/screenshots/popup-refine.png" alt="MetaPrompt popup with the Professional tone selected" width="250">
+  <img src="docs/screenshots/popup-settings.png" alt="MetaPrompt settings page with an AI provider and model" width="250">
 </p>
 <p><img src="docs/screenshots/click-to-replace.png" alt="MetaPrompt replaced the text in a chat box and offers Undo" width="800"></p>
 
@@ -22,10 +22,10 @@ MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and 
 | | Optimize | Refine |
 |---|---|---|
 | **For** | Prompts you send to an AI | Messages you send to people |
-| **Where by default** | ChatGPT, Gemini, Claude | LinkedIn and the sites you add |
+| **Where** | Any supported or enabled site | Any supported or enabled site |
 | **Options** | Auto, Expert Persona, Chain of Thought, Few-Shot, Zero-Shot, ReAct | Grammar Fix, Professional, Casual |
 
-Pick your default technique and tone in the popup. AI chat sites use Optimize and other sites use Refine by default; you can change both in Settings → More options.
+Open the popup and click one technique or one tone. That choice applies on every site until you change it, just like 2.x: a technique optimizes your text as an AI prompt, and a tone refines it as a message to people.
 
 ### Two engines, your choice
 
@@ -76,20 +76,21 @@ Run the generated project in Xcode and enable MetaPrompt in Safari → Settings 
 
 ## How to use
 
-1. Open ChatGPT, Gemini, Claude, LinkedIn, or a site you enabled.
-2. Type your idea in the message box. To improve only part of it, select that part.
-3. Click the **sparkle** in the bottom-right corner, or press **Alt + Shift + P**.
-4. Your text is replaced. A small notice says which engine was used; click **Undo** to get your original back.
+1. Click the MetaPrompt toolbar icon and pick a prompt technique (for AI chats) or a refiner tone (for messages).
+2. Open ChatGPT, Gemini, Claude, LinkedIn, or a site you enabled.
+3. Type your idea in the message box. To improve only part of it, select that part.
+4. Click the **sparkle** in the bottom-right corner, or press **Alt + Shift + P**. A notice such as *Optimizing with Google Gemini…* shows while it works.
+5. Your text is replaced. The notice says which engine was used; click **Undo** to get your original back.
 
 Prefer to look before replacing? Turn on **Review before replacing** in Settings → More options.
 
 ### Add your own sites
 
-Popup → **Refine** → **Your sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
+Popup → **Settings** (gear icon, opens in a new tab) → **Your sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
 
 ### Connect an AI provider
 
-Popup → **Settings** → choose a provider → paste your key → **Save key**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test**. To go back to local templates, click **Clear**.
+Popup → **Settings** (gear icon) → choose a provider → paste your key → **Save key**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test**. To go back to local templates, click **Clear**.
 
 For **Ollama** or **LM Studio**, choose **Custom**, set the base URL (for example `http://localhost:11434/v1`), and tick **Local or private network**. Your local server must allow browser-extension origins: Ollama needs `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*`, and LM Studio needs **Enable CORS**. Firefox upgrades plain `http://` requests to `https://` for addresses other than `localhost`, so use `localhost` or https for servers on your network.
 

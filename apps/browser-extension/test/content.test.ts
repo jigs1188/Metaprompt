@@ -244,11 +244,46 @@ describe('click to replace (default, like 2.x)', () => {
     expect(shadow).not.toBeNull();
   });
 
-  it('defaults to refine on non-AI sites', async () => {
+  it('uses the selected technique or tone on any site', async () => {
     setupField('hey can u send it tmrw');
-    const linked = mountPanel(linkedin, LOCAL_CONTEXT, [{ ok: true, result: result('x', { operation: 'refine' }) }]);
-    await linked.panel.trigger();
-    expect(linked.sent.find((m) => m.type === 'content/run')).toMatchObject({ operation: 'refine', tone: 'grammar' });
+    const refine: ContentContext = { ...LOCAL_CONTEXT, prefs: { ...DEFAULT_PREFS, mode: 'refine', defaultTone: 'casual' } };
+    const onChatgpt = mountPanel(chatgpt, refine, [{ ok: true, result: result('x', { operation: 'refine' }) }]);
+    await onChatgpt.panel.trigger();
+    expect(onChatgpt.sent.find((m) => m.type === 'content/run')).toMatchObject({ operation: 'refine', tone: 'casual' });
+    onChatgpt.panel.host.remove();
+    vi.restoreAllMocks();
+
+    setupField('write a function to sort a list');
+    const optimize: ContentContext = { ...LOCAL_CONTEXT, prefs: { ...DEFAULT_PREFS, mode: 'optimize', defaultTechnique: 'cot' } };
+    const onLinkedin = mountPanel(linkedin, optimize, [{ ok: true, result: result('y') }]);
+    await onLinkedin.panel.trigger();
+    expect(onLinkedin.sent.find((m) => m.type === 'content/run')).toMatchObject({ operation: 'optimize', technique: 'cot' });
+  });
+
+  it('shows what it is doing while it works', async () => {
+    setupField();
+    let release: (() => void) | undefined;
+    const pending = new Promise<RunResponse>((resolve) => {
+      release = () => resolve({ ok: true, result: result('done', { source: { kind: 'provider', providerId: 'p1', providerName: 'OpenRouter', modelId: 'm' } }) });
+    });
+    const { panel, shadow } = mountPanel(chatgpt, PROVIDER_CONTEXT, [() => undefined as never]);
+    const run = (panel as unknown as { options: { messenger: { send: (m: ContentMessage) => Promise<unknown> } } }).options.messenger;
+    const original = run.send.bind(run);
+    run.send = (m: ContentMessage) => (m.type === 'content/run' ? (pending as Promise<unknown>) : original(m));
+    const done = panel.trigger();
+    await flush();
+    await flush();
+    expect(toastText(shadow())).toContain('Optimizing with OpenRouter…');
+    release?.();
+    await done;
+    await flush();
+    expect(toastText(shadow())).toContain('Enhanced with OpenRouter.');
+  });
+
+  it('has no hover label on the sparkle', () => {
+    const { shadow } = mountPanel();
+    expect(shadow().querySelector('.fab-tooltip')).toBeNull();
+    expect(shadow().querySelector('.fab')?.getAttribute('title')).toBeNull();
   });
 
   it('sends recent chat only when the setting is on', async () => {

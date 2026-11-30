@@ -1,12 +1,11 @@
 import {
-  OPERATIONS,
   type AuthStyle,
   type MaxTokensParam,
-  type Operation,
   type PresetId,
   type Protocol,
 } from '@metaprompt/core';
 import { PRESETS, PRESET_ORDER } from '@metaprompt/providers';
+import { PLATFORMS } from '../shared/platforms.ts';
 import { h, icon, relativeTime } from '../shared/dom.ts';
 import type { IconName } from '../shared/icons.generated.ts';
 import type { ModelsResponse, ProviderDraft, SaveProviderResult, UiMessage, UiState } from '../shared/messages.ts';
@@ -783,17 +782,6 @@ function toggle(title: string, sub: string, on: boolean, onclick: () => void): H
 }
 
 function moreOptions(app: App, ui: UiState): HTMLElement {
-  const actionSelect = (label: string, value: Operation, key: 'aiSitesAction' | 'otherSitesAction') =>
-    h(
-      'label',
-      null,
-      label,
-      h(
-        'select',
-        { onchange: (e: Event) => void app.savePrefs({ [key]: (e.target as HTMLSelectElement).value as Operation }) },
-        OPERATIONS.map((op) => h('option', { value: op.id, selected: value === op.id }, op.label)),
-      ),
-    );
   return h(
     'details',
     { class: 'advanced more-options' },
@@ -818,7 +806,6 @@ function moreOptions(app: App, ui: UiState): HTMLElement {
         },
       ),
     ),
-    h('div', { class: 'action-defaults' }, actionSelect('On AI chat sites', ui.prefs.aiSitesAction, 'aiSitesAction'), actionSelect('On other sites', ui.prefs.otherSitesAction, 'otherSitesAction')),
     ui.providers.some((p) => p.hasKey)
       ? h(
           'button',
@@ -842,6 +829,86 @@ function moreOptions(app: App, ui: UiState): HTMLElement {
   );
 }
 
+
+/* ── Your sites ──────────────────────────────────────────────────────── */
+
+async function addSite(app: App): Promise<void> {
+  const domain = app.state.siteDraft.trim();
+  if (!domain) {
+    app.state.siteError = 'Enter a domain, like mail.google.com';
+    app.render();
+    return;
+  }
+  const response = await app.send<{ sites: string[] }>({ type: 'ui/addSite', domain });
+  if (response.ok && app.state.ui) {
+    app.state.ui.sites = response.sites;
+    app.state.siteDraft = '';
+    app.state.siteError = '';
+    app.toast('Site enabled. MetaPrompt works there now.');
+  } else {
+    app.state.siteError = response.error?.message ?? 'Could not add that site.';
+  }
+  app.render();
+}
+
+function sitesSection(app: App, ui: UiState): HTMLElement {
+  const builtIn = [...PLATFORMS.map((p) => p.name)].join(', ');
+  return h(
+    'section',
+    { class: 'sites-section' },
+    sectionLabel('Your sites'),
+    h('p', { class: 'hint', style: 'margin: 0 0 10px' }, `Works on ${builtIn} out of the box. Add any other site here.`),
+    h(
+      'form',
+      {
+        class: 'inline-form',
+        onsubmit: (event: Event) => {
+          event.preventDefault();
+          void addSite(app);
+        },
+      },
+      h('input', {
+        'aria-label': 'Website domain',
+        placeholder: 'e.g. mail.google.com',
+        value: app.state.siteDraft,
+        autocomplete: 'off',
+        spellcheck: 'false',
+        oninput: (event: Event) => {
+          app.state.siteDraft = (event.target as HTMLInputElement).value;
+          app.state.siteError = '';
+        },
+      }),
+      h('button', { class: 'add-button', type: 'submit' }, 'Add'),
+    ),
+    app.state.siteError ? h('p', { class: 'field-error', role: 'alert' }, app.state.siteError) : null,
+    ui.sites.length
+      ? h(
+          'div',
+          { class: 'chips' },
+          ui.sites.map((site) =>
+            h(
+              'span',
+              { class: 'chip' },
+              site,
+              h(
+                'button',
+                {
+                  'aria-label': `Remove ${site}`,
+                  onclick: async () => {
+                    const response = await app.send<{ sites: string[] }>({ type: 'ui/removeSite', domain: site });
+                    if (response.ok && app.state.ui) app.state.ui.sites = response.sites;
+                    app.render();
+                  },
+                },
+                icon('close', 12),
+              ),
+            ),
+          ),
+        )
+      : null,
+  );
+}
+
 export function renderSettings(app: App, ui: UiState): HTMLElement {
   const form = currentForm(app, ui);
   const provider = form.providerId ? ui.providers.find((p) => p.config.id === form.providerId) : undefined;
@@ -859,6 +926,7 @@ export function renderSettings(app: App, ui: UiState): HTMLElement {
     ),
     showModel ? modelSection(app, provider) : null,
     callouts(app, ui),
+    sitesSection(app, ui),
     moreOptions(app, ui),
   );
 }

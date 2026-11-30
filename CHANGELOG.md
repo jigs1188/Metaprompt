@@ -12,12 +12,15 @@ A provider-agnostic rewrite with a new design. Local optimization stays the defa
 - **Optional review panel** (Settings → More options): see and edit the result before it replaces your text, switch technique or tone per run, regenerate or copy.
 - **Local engine for every technique and tone.** All six prompt techniques produce their own structure offline; Grammar Fix, Professional and Casual work offline for spelling, shorthand, capitalization and punctuation.
 - **Smarter Auto:** picks a technique from the prompt's intent (for example Chain of Thought for debugging, ReAct for research, Few-Shot for format-specific output).
-- **Settings page** in a tab, session-only key storage, default action per site type, light and dark themes.
+- **One-screen popup:** the six prompt techniques and the three refiner tones side by side. Click one and it applies on every site, as in 2.x.
+- **Settings in its own tab** (gear icon in the popup) for providers, models, your sites and more options. Session-only key storage, light and dark themes.
+- **Progress notice** while the AI works, for example *Optimizing with Google Gemini…*.
 - **New design**: a calmer, branded popup in navy, deep blue, teal and stone (#0F3057, #00587A, #008891, #E7E7DE), Instrument Serif, Manrope and JetBrains Mono (bundled), Remix Icon plus provider logos, and new toolbar icons.
 
 ### Changed
 
-- Optimize and Refine are separate operations. AI chat sites default to Optimize and other sites to Refine; both can be changed per run and in Settings.
+- Optimize and Refine are separate operations. As in 2.x, the technique or tone selected in the popup applies on AI chat sites and every other site alike. The optional review panel can switch it for a single run.
+- The sparkle no longer shows a hover label; the shortcut is listed in the popup.
 - When a provider fails, MetaPrompt still replaces your text using the local template, as 2.x did, but the notice now names the reason and links to Settings. It never switches providers or models behind your back.
 - The extension is now built from TypeScript with esbuild. Load `dist/firefox` or `dist/chrome`, not the repository root.
 

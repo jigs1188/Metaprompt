@@ -17,6 +17,12 @@
       #chat p { margin-top: 8px; color: #9fb3c6; }
       #composer { position: absolute; left: 24px; right: 24px; bottom: 24px; height: 96px; padding: 12px; border-radius: 12px; border: 1px solid #24507f; background: #12304f; color: #e7e7de; font: 400 14px/1.5 var(--font-sans); resize: none; }
       .label { font: 500 11px var(--font-mono); letter-spacing: 1px; text-transform: uppercase; color: #5d7186; margin-bottom: 8px; }
+      /* ?view=settings: the options page on its own, as in its browser tab. */
+      html:has(body[data-mode='page']), body[data-mode='page'] { background: var(--canvas); }
+      body[data-mode='page'] { padding: 48px 16px; }
+      body[data-mode='page'] .stage { display: block; }
+      body[data-mode='page'] .label, body[data-mode='page'] .chat-column { display: none; }
+      body[data-mode='page'] #popup-frame { width: auto; border: 0; border-radius: 0; overflow: visible; box-shadow: none; }
     </style>
   </head>
   <body class="mp-theme" data-mode="popup" data-theme="light">
@@ -25,7 +31,7 @@
         <div class="label">Toolbar popup</div>
         <div id="popup-frame"><div id="root"></div></div>
       </div>
-      <div style="flex: 1">
+      <div class="chat-column" style="flex: 1">
         <div class="label">In-page panel (ChatGPT-like page)</div>
         <div id="chat">
           <h2>Where should we begin?</h2>

@@ -59,53 +59,50 @@ afterEach(() => {
 });
 
 describe('popup', () => {
-  it('renders the redesigned popup with all six techniques', async () => {
+  it('shows prompt techniques and the response refiner on one screen', async () => {
     await boot();
     const text = root().textContent ?? '';
     expect(text).toContain('MetaPrompt');
     expect(text).toContain('Prompt engineer & writing refiner');
     expect(text).toContain('Local templates');
-    expect(root().querySelectorAll('.technique-card')).toHaveLength(6);
-    for (const label of ['Auto', 'Expert Persona', 'Chain of Thought', 'Few-Shot', 'Zero-Shot', 'ReAct']) expect(text).toContain(label);
-    expect(text).toContain('Works on ChatGPT, Gemini, Claude');
+    expect(root().querySelector('.popup-tabs')).toBeNull();
+    expect(root().querySelectorAll('.choice')).toHaveLength(9);
+    for (const label of ['Auto', 'Expert Persona', 'Chain of Thought', 'Few-Shot', 'Zero-Shot', 'ReAct', 'Grammar Fix', 'Professional', 'Casual']) {
+      expect(text).toContain(label);
+    }
+    expect(root().querySelectorAll('.choice.selected')).toHaveLength(1);
     expect(root().querySelector('svg.ui-icon')).not.toBeNull();
   });
 
-  it('saves the default technique and theme', async () => {
+  it('keeps one selection for every site, like 2.x', async () => {
     const { fake } = await boot();
     byText('Chain of Thought')!.click();
     await flush();
-    expect(fake.sync.data.get(KEYS.prefs)).toMatchObject({ defaultTechnique: 'cot' });
-    expect(root().querySelector('.technique-card.selected')?.textContent).toContain('Chain of Thought');
+    expect(fake.sync.data.get(KEYS.prefs)).toMatchObject({ mode: 'optimize', defaultTechnique: 'cot' });
+    byText('Professional')!.click();
+    await flush();
+    expect(fake.sync.data.get(KEYS.prefs)).toMatchObject({ mode: 'refine', defaultTone: 'professional', defaultTechnique: 'cot' });
+    const selected = root().querySelectorAll('.choice.selected');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.textContent).toContain('Professional');
+  });
 
+  it('switches theme and opens Settings in a tab', async () => {
+    const { fake } = await boot();
     (root().querySelector('[aria-label="Use dark theme"]') as HTMLButtonElement).click();
     await flush();
     expect(document.body.dataset.theme).toBe('dark');
+    (root().querySelector('[aria-label="Open settings"]') as HTMLButtonElement).click();
+    await flush();
+    expect(fake.state.optionsOpened).toBe(1);
   });
+});
 
-  it('refiner tab saves the tone and enables custom sites', async () => {
-    const { fake } = await boot();
-    byText(/^Refine$/)!.click();
-    await flush();
-    expect(root().querySelectorAll('.tone-card')).toHaveLength(3);
-    byText('Professional')!.click();
-    await flush();
-    expect(fake.sync.data.get(KEYS.prefs)).toMatchObject({ defaultTone: 'professional' });
-
-    type(root().querySelector('input[aria-label="Website domain"]') as HTMLInputElement, 'mail.google.com');
-    (root().querySelector('form.inline-form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush();
-    expect(fake.local.data.get(KEYS.sites)).toEqual(['mail.google.com']);
-    expect(fake.registered).toHaveLength(1);
-    expect(root().textContent).toContain('mail.google.com');
-  });
-
+describe('settings page', () => {
   it('adds a provider, discovers models and selects one without exposing the key', async () => {
-    const { store } = await boot();
-    byText(/^Settings$/)!.click();
-    await flush();
+    const { store } = await boot('page');
+    expect(root().querySelector('.page-intro')?.textContent).toContain('Your words. Reframed.');
     expect(root().textContent).toContain('Local templates');
-    expect(root().textContent).not.toContain('Engine');
 
     const chip = [...root().querySelectorAll<HTMLButtonElement>('.preset-chip')].find((b) => b.textContent === 'OpenRouter');
     chip!.click();
@@ -136,9 +133,15 @@ describe('popup', () => {
     expect(root().textContent).toContain('OpenRouter in use');
   });
 
-  it('options page opens on Settings with the page intro', async () => {
-    await boot('page');
-    expect(root().querySelector('.page-intro')?.textContent).toContain('Your words. Reframed.');
-    expect(root().querySelector('.popup-tabs .active')?.textContent).toBe('Settings');
+  it('enables and removes custom sites', async () => {
+    const { fake } = await boot('page');
+    type(root().querySelector('input[aria-label="Website domain"]') as HTMLInputElement, 'mail.google.com');
+    (root().querySelector('.sites-section form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(fake.local.data.get(KEYS.sites)).toEqual(['mail.google.com']);
+    expect(fake.registered).toHaveLength(1);
+    (root().querySelector('[aria-label="Remove mail.google.com"]') as HTMLButtonElement).click();
+    await flush();
+    expect(fake.local.data.get(KEYS.sites)).toEqual([]);
   });
 });

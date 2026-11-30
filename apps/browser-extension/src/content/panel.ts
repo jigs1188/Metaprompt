@@ -112,7 +112,7 @@ export class MetaPromptPanel {
       {
         class: 'fab',
         type: 'button',
-        'aria-label': 'Enhance with MetaPrompt (Alt+Shift+P)',
+        'aria-label': 'Enhance with MetaPrompt',
         // Keep focus and selection in the page's text field.
         onmousedown: (event: Event) => {
           if (event.isTrusted !== false) event.preventDefault();
@@ -120,7 +120,6 @@ export class MetaPromptPanel {
         onclick: trusted(() => void this.trigger()),
       },
       icon('sparklesFill', 22),
-      h('span', { class: 'fab-tooltip' }, 'Enhance', h('kbd', null, 'Alt + Shift + P')),
     );
     this.container.appendChild(this.fab);
   }
@@ -196,7 +195,7 @@ export class MetaPromptPanel {
     this.loadFonts();
     if (!keepChoices && this.context) {
       const prefs = this.context.prefs;
-      this.operation = this.options.platform.kind === 'ai' ? prefs.aiSitesAction : prefs.otherSitesAction;
+      this.operation = prefs.mode;
       this.technique = prefs.defaultTechnique;
       this.tone = prefs.defaultTone;
       this.forceLocal = false;
@@ -265,6 +264,7 @@ export class MetaPromptPanel {
     this.consent = null;
     this.fab.classList.add('working');
     this.render();
+    if (this.instant) this.toast(this.progressMessage(), { kind: 'info', icon: 'loader', persist: true });
 
     const response = await this.send(this.runMessage(requestId, this.forceLocal));
     if (requestId !== this.requestId || snapshot !== this.snapshot) return; // cancelled or superseded
@@ -297,6 +297,13 @@ export class MetaPromptPanel {
     if (this.phase === 'result') this.focusPrimary();
   }
 
+  /** "Optimizing with Google Gemini…" while a run is in progress. */
+  private progressMessage(): string {
+    const verb = this.operation === 'optimize' ? 'Optimizing' : 'Refining';
+    const engine = this.context?.engine;
+    return engine?.mode === 'provider' && engine.ready && !this.forceLocal ? `${verb} with ${engine.providerName}…` : `${verb}…`;
+  }
+
   /**
    * Direct-replace mode, like 2.x: when the AI provider fails, use the local
    * template and say why in the toast. Nothing switches silently.
@@ -307,6 +314,7 @@ export class MetaPromptPanel {
       this.toast(describeError(error).title, { kind: 'error' });
       return;
     }
+    this.toast(`${this.operation === 'optimize' ? 'Optimizing' : 'Refining'} with the local template…`, { kind: 'info', icon: 'loader', persist: true });
     const snapshot = this.snapshot;
     const local = await this.send(this.runMessage(requestId, true));
     if (requestId !== this.requestId || snapshot !== this.snapshot) return;
@@ -436,7 +444,7 @@ export class MetaPromptPanel {
 
   toast(
     message: string,
-    options: { kind?: 'info' | 'warn' | 'error'; undo?: boolean; settings?: boolean; icon?: IconName } = {},
+    options: { kind?: 'info' | 'warn' | 'error'; undo?: boolean; settings?: boolean; icon?: IconName; persist?: boolean } = {},
   ): void {
     const kind = options.kind ?? 'info';
     this.toastEl?.remove();
@@ -475,12 +483,12 @@ export class MetaPromptPanel {
     this.toastEl = h(
       'div',
       { class: `toast ${kind}`, role: kind === 'info' ? 'status' : 'alert' },
-      icon(options.icon ?? (kind === 'info' ? 'check' : 'warning'), 16),
+      icon(options.icon ?? (kind === 'info' ? 'check' : 'warning'), 16, options.icon === 'loader' ? 'spinning' : ''),
       h('span', null, message),
       actions,
     );
     this.container.appendChild(this.toastEl);
-    this.toastTimer = setTimeout(() => this.toastEl?.remove(), actions.length ? 8000 : 5000);
+    if (!options.persist) this.toastTimer = setTimeout(() => this.toastEl?.remove(), actions.length ? 8000 : 5000);
   }
 
   /* ── Rendering ─────────────────────────────────────────────────────── */

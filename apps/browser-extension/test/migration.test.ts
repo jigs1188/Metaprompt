@@ -55,8 +55,7 @@ describe('migration from MetaPrompt 2.x', () => {
     const prefs = await store.getPrefs();
     expect(prefs.defaultTone).toBe('professional');
     expect(prefs.defaultTechnique).toBe('auto');
-    expect(prefs.aiSitesAction).toBe('refine');
-    expect(prefs.otherSitesAction).toBe('refine');
+    expect(prefs.mode).toBe('refine');
     expect(await store.getEngine()).toEqual({ mode: 'local', activeProviderId: null });
   });
 

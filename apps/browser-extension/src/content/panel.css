@@ -61,34 +61,6 @@
     box-shadow: 0 0 0 1px var(--border-strong), 0 0 0 10px rgba(0, 136, 145, 0);
   }
 }
-.fab-tooltip {
-  position: absolute;
-  right: -2px;
-  bottom: 56px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: max-content;
-  padding: 7px 9px;
-  border-radius: 7px;
-  background: var(--text);
-  color: var(--surface);
-  font: 600 12px/1.2 var(--font-sans);
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 0.15s, transform 0.15s;
-  pointer-events: none;
-}
-.fab-tooltip kbd {
-  font: 400 11px var(--font-mono);
-  opacity: 0.8;
-}
-.fab:hover .fab-tooltip,
-.fab:focus-visible .fab-tooltip {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* ── Panel ───────────────────────────────────────────────────────────── */
 .panel {
   position: fixed;

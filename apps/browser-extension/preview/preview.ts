@@ -32,17 +32,44 @@ const demoFetch: FetchLike = async (url, init) => {
 };
 
 const fake = createFakeBrowser();
+
+// ?view=settings renders the options page, like the real Settings tab. The
+// in-memory storage survives that navigation through sessionStorage.
+const settingsView = new URLSearchParams(location.search).get('view') === 'settings';
+if (settingsView) document.body.dataset.mode = 'page';
+const SAVE_KEY = 'mp-preview-storage';
+const areas = { local: fake.local, sync: fake.sync, session: fake.session };
+try {
+  const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Record<string, Record<string, unknown>> | null;
+  for (const [name, area] of Object.entries(areas)) for (const [k, v] of Object.entries(saved?.[name] ?? {})) area.data.set(k, v);
+} catch {
+  // Storage blocked: the preview simply starts fresh.
+}
+const persist = () => {
+  try {
+    sessionStorage.setItem(SAVE_KEY, JSON.stringify(Object.fromEntries(Object.entries(areas).map(([name, area]) => [name, Object.fromEntries(area.data)]))));
+  } catch {
+    // Ignore: persistence is a preview convenience.
+  }
+};
+
 const store = new Store(fake.api);
 const service = new BackgroundService({ api: fake.api, store, fetch: demoFetch });
 const router = createRouter(service, fake.api);
-fake.api.runtime.sendMessage = (message) =>
-  dispatch(router, message, String((message as { type?: string }).type).startsWith('ui/') ? fake.extensionPage : fake.contentScript);
+fake.api.runtime.sendMessage = async (message) => {
+  const response = await dispatch(router, message, String((message as { type?: string }).type).startsWith('ui/') ? fake.extensionPage : fake.contentScript);
+  persist();
+  return response;
+};
 fake.api.runtime.openOptionsPage = async () => {
-  document.getElementById('popup-frame')?.scrollIntoView();
+  persist();
+  location.href = '?view=settings';
 };
 (globalThis as { browser?: unknown }).browser = fake.api;
+// The popup closes itself after opening Settings; a preview tab must not.
+window.close = () => undefined;
 
-// In-page panel on a fake ChatGPT composer.
+// In-page panel on a fake ChatGPT composer (popup view only).
 const platform = PLATFORMS.find((p) => p.id === 'chatgpt')!;
 let panel: MetaPromptPanel | null = null;
 const tracker = new TargetTracker(platform, (node) => panel?.owns(node) ?? false);
@@ -53,8 +80,10 @@ panel = new MetaPromptPanel({
   messenger: { send: <T,>(message: ContentMessage) => fake.api.runtime.sendMessage(message) as Promise<T> },
   mountPoint: () => document.getElementById('chat')!,
 });
-tracker.start();
-panel.mount();
+if (!settingsView) {
+  tracker.start();
+  panel.mount();
+}
 document.addEventListener('keydown', (event) => {
   if (event.altKey && event.shiftKey && event.code === 'KeyP') {
     event.preventDefault();
