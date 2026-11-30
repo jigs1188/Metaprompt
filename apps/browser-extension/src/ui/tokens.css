@@ -2,37 +2,36 @@
  * MetaPrompt design tokens. Shared by the popup/options page and the in-page
  * panel (inside a closed shadow root).
  *
- * Palette: #CB7087 rose · #EDBECA rose light · #FFD6DC blush · #FFF1E4 cream.
- * Two derived shades keep text accessible:
- *   --primary  #B4566F (white text 4.7:1) for filled buttons on light surfaces,
- *   --accent-ink #A54C65 (5.1:1 on cream) for accent-coloured text.
+ * Palette: #0F3057 navy · #00587A deep blue · #008891 teal · #E7E7DE stone.
+ * Text on filled buttons uses #00587A with white (7.8:1); accent text uses
+ * #00587A on light surfaces and a lighter teal (#5CC8CE) on dark ones.
  * Typography: Instrument Serif (display), Manrope (UI), JetBrains Mono (labels).
  */
 .mp-theme {
-  --canvas: #fff1e4;
-  --surface: #fffaf6;
-  --surface-raised: #fff4ec;
-  --surface-hover: #ffe8e6;
-  --border: #ecd0cf;
-  --border-strong: #edbeca;
-  --border-subtle: #f6e2da;
-  --text: #3a1f27;
-  --secondary: #6f4a55;
-  --muted: #8b6670;
-  --accent: #cb7087;
-  --accent-ink: #a54c65;
-  --accent-soft: #ffd6dc;
-  --accent-wash: #fff0f1;
-  --selected: #ffe5ea;
-  --primary: #b4566f;
-  --primary-hover: #a54c65;
+  --canvas: #e7e7de;
+  --surface: #fbfbf8;
+  --surface-raised: #f2f2ec;
+  --surface-hover: #e8efef;
+  --border: #d4d8d1;
+  --border-strong: #9fc1c5;
+  --border-subtle: #e5e6df;
+  --text: #0f3057;
+  --secondary: #34506f;
+  --muted: #5d7186;
+  --accent: #008891;
+  --accent-ink: #00587a;
+  --accent-soft: #cfe8e9;
+  --accent-wash: #eaf5f5;
+  --selected: #e2f1f2;
+  --primary: #00587a;
+  --primary-hover: #0f3057;
   --on-primary: #ffffff;
-  --brand-mark: #cb7087;
-  --on-brand: #fff1e4;
-  --green: #4f7d53;
+  --brand-mark: #0f3057;
+  --on-brand: #e7e7de;
+  --green: #2e7d55;
   --warning: #9a6417;
   --danger: #b23a48;
-  --shadow: 0 10px 30px rgba(87, 38, 52, 0.16), 0 2px 6px rgba(87, 38, 52, 0.08);
+  --shadow: 0 10px 30px rgba(15, 48, 87, 0.16), 0 2px 6px rgba(15, 48, 87, 0.08);
 
   --font-sans: 'MetaPrompt Manrope', 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: 'MetaPrompt Serif', 'Instrument Serif', Georgia, 'Times New Roman', serif;
@@ -44,27 +43,27 @@
 }
 
 .mp-theme[data-theme='dark'] {
-  --canvas: #1f1418;
-  --surface: #2a1c21;
-  --surface-raised: #33232a;
-  --surface-hover: #3d2a32;
-  --border: #4e3640;
-  --border-strong: #6b4553;
-  --border-subtle: #3b2a31;
-  --text: #fff1e4;
-  --secondary: #edbeca;
-  --muted: #c2a0aa;
-  --accent: #cb7087;
-  --accent-ink: #ffd6dc;
-  --accent-soft: rgba(203, 112, 135, 0.26);
-  --accent-wash: rgba(203, 112, 135, 0.12);
-  --selected: rgba(203, 112, 135, 0.18);
-  --primary: #cb7087;
-  --primary-hover: #d9879b;
-  --on-primary: #2a1219;
-  --brand-mark: #cb7087;
-  --on-brand: #fff1e4;
-  --green: #9bc39a;
+  --canvas: #0a2140;
+  --surface: #0f3057;
+  --surface-raised: #143965;
+  --surface-hover: #1a4373;
+  --border: #24507f;
+  --border-strong: #2f6f8f;
+  --border-subtle: #1b416c;
+  --text: #e7e7de;
+  --secondary: #bccad6;
+  --muted: #92a9bd;
+  --accent: #008891;
+  --accent-ink: #5cc8ce;
+  --accent-soft: rgba(0, 136, 145, 0.3);
+  --accent-wash: rgba(0, 136, 145, 0.14);
+  --selected: rgba(0, 136, 145, 0.22);
+  --primary: #00587a;
+  --primary-hover: #006a92;
+  --on-primary: #ffffff;
+  --brand-mark: #008891;
+  --on-brand: #e7e7de;
+  --green: #7fd1a3;
   --warning: #e9b872;
   --danger: #f2a0aa;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);

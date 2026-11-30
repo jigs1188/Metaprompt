@@ -41,13 +41,13 @@
   background: var(--accent);
   color: #fff;
   border: 3px solid var(--surface);
-  box-shadow: 0 0 0 1px var(--border-strong), 0 8px 22px rgba(120, 45, 66, 0.28);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 8px 22px rgba(15, 48, 87, 0.28);
   transition: transform 0.16s, background 0.16s;
   pointer-events: auto;
 }
 .mp-theme .fab:hover {
   transform: translateY(-2px);
-  background: #d9879b;
+  background: #00a0aa;
 }
 .mp-theme .fab.working {
   animation: mp-pulse 1.4s ease-in-out infinite;
@@ -55,10 +55,10 @@
 @keyframes mp-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 1px var(--border-strong), 0 0 0 0 rgba(203, 112, 135, 0.45);
+    box-shadow: 0 0 0 1px var(--border-strong), 0 0 0 0 rgba(0, 136, 145, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 1px var(--border-strong), 0 0 0 10px rgba(203, 112, 135, 0);
+    box-shadow: 0 0 0 1px var(--border-strong), 0 0 0 10px rgba(0, 136, 145, 0);
   }
 }
 .fab-tooltip {
@@ -434,6 +434,10 @@ button.engine-chip:hover {
 }
 .toast.error {
   background: var(--danger);
+  color: #fff;
+}
+.toast.warn {
+  background: #8a5a12;
   color: #fff;
 }
 .toast button {

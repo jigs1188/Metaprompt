@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrate } from '../src/background/migrate.ts';
+import { LEGACY_SYNC_GRACE_MS, cleanupLegacySync, migrate } from '../src/background/migrate.ts';
 import { KEYS, SCHEMA_VERSION, Store } from '../src/background/store.ts';
 import { createFakeBrowser } from './fakeBrowser.ts';
 
@@ -22,7 +22,11 @@ describe('migration from MetaPrompt 2.x', () => {
     const report = await migrate(fake.api, store);
 
     expect(report).toMatchObject({ migrated: true, fromVersion: 0, geminiKeyMoved: true, modelNeedsChoice: false, sites: 2 });
-    expect(fake.sync.data.has('geminiApiKey')).toBe(false); // no longer synced to the browser vendor's cloud
+    // The synced copy stays for a grace period so other synced browsers can migrate too.
+    expect(fake.sync.data.has('geminiApiKey')).toBe(true);
+    expect(await cleanupLegacySync(fake.api, Date.now())).toBe(false);
+    expect(await cleanupLegacySync(fake.api, Date.now() + LEGACY_SYNC_GRACE_MS + 1000)).toBe(true);
+    expect(fake.sync.data.has('geminiApiKey')).toBe(false);
     expect(await store.getSecrets('gemini')).toEqual({ apiKey: 'AIzaSyLEGACYKEY1234567890abcd' });
     expect(fake.local.data.get(KEYS.secrets)).toEqual({ gemini: { apiKey: 'AIzaSyLEGACYKEY1234567890abcd' } });
     const [provider] = await store.getProviders();
@@ -43,7 +47,7 @@ describe('migration from MetaPrompt 2.x', () => {
     expect((await store.getProviders())[0]?.selectedModelId).toBeNull();
   });
 
-  it('maps a refine chip to the refine default and leaves the prompt default alone', async () => {
+  it('keeps 2.x refine mode on every site and leaves the prompt default alone', async () => {
     const fake = createFakeBrowser();
     await fake.sync.set({ selectedTechnique: 'professional', selectedMode: 'refine' });
     const store = new Store(fake.api);
@@ -51,7 +55,21 @@ describe('migration from MetaPrompt 2.x', () => {
     const prefs = await store.getPrefs();
     expect(prefs.defaultTone).toBe('professional');
     expect(prefs.defaultTechnique).toBe('auto');
+    expect(prefs.aiSitesAction).toBe('refine');
+    expect(prefs.otherSitesAction).toBe('refine');
     expect(await store.getEngine()).toEqual({ mode: 'local', activeProviderId: null });
+  });
+
+  it('finishes an interrupted migration (provider saved, key not yet)', async () => {
+    const fake = createFakeBrowser();
+    await fake.sync.set({ geminiApiKey: 'AIzaSyLEGACYKEY1234567890abcd', selectedModel: 'gemini-3-flash-preview' });
+    const store = new Store(fake.api);
+    await migrate(fake.api, store);
+    await store.setSecrets('gemini', null);
+    await store.setSchema(0);
+    await migrate(fake.api, store);
+    expect(await store.getSecrets('gemini')).toEqual({ apiKey: 'AIzaSyLEGACYKEY1234567890abcd' });
+    expect(await store.getProviders()).toHaveLength(1);
   });
 
   it('is idempotent and does nothing on fresh installs', async () => {
@@ -89,7 +107,7 @@ describe('key storage', () => {
     expect(fake.sync.data.get(KEYS.prefs)).toMatchObject({ includeHistory: true });
   });
 
-  it('deleting a provider removes its key, consent, cache and active selection', async () => {
+  it('deleting a provider removes its key, cache and active selection', async () => {
     const fake = createFakeBrowser();
     const store = new Store(fake.api);
     await store.upsertProvider({
@@ -98,7 +116,6 @@ describe('key storage', () => {
       maxTokensParam: 'max_tokens', maxOutputTokens: null, customHeaderNames: [], createdAt: 1, updatedAt: 1,
     });
     await store.setSecrets('p1', { apiKey: 'k1' });
-    await store.setConsent('p1', 'openrouter.ai');
     await store.setModelCache('p1', { fetchedAt: 1, fingerprint: 'f', models: [], truncated: false, authVerified: null });
     await store.setEngine({ mode: 'provider', activeProviderId: 'p1' });
 
@@ -106,7 +123,6 @@ describe('key storage', () => {
 
     expect(await store.getProviders()).toEqual([]);
     expect(await store.getSecrets('p1')).toEqual({});
-    expect(await store.getConsent()).toEqual({});
     expect(await store.getModelCache('p1')).toBeNull();
     expect(await store.getEngine()).toEqual({ mode: 'local', activeProviderId: null });
   });

@@ -19,7 +19,7 @@ const PROVIDER_CONTEXT: ContentContext = {
     providerName: 'OpenRouter',
     modelId: 'openai/gpt-5.5',
     host: 'openrouter.ai',
-    consented: true,
+    ready: true,
     browserConsentNeeded: false,
     privacyNote: 'note',
   },
@@ -131,7 +131,7 @@ describe('TargetTracker', () => {
   });
 });
 
-describe('review panel', () => {
+describe('click to replace (default, like 2.x)', () => {
   function setupField(value = 'make a snake game in python') {
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const textarea = document.getElementById('t') as HTMLTextAreaElement;
@@ -139,6 +139,7 @@ describe('review panel', () => {
     textarea.focus();
     return textarea;
   }
+  const toastText = (shadow: ShadowRoot) => shadow.querySelector('.toast')?.textContent ?? '';
 
   it('uses a closed shadow root so pages cannot reach the UI', () => {
     const { panel } = mountPanel();
@@ -146,99 +147,125 @@ describe('review panel', () => {
     expect(panel.host.shadowRoot).toBeNull();
   });
 
-  it('keeps the original text until the user clicks Replace, then supports Undo', async () => {
+  it('replaces the text right away, says which engine was used, and offers Undo', async () => {
     const textarea = setupField();
     const { panel, shadow, sent } = mountPanel(chatgpt, LOCAL_CONTEXT, [{ ok: true, result: result('You are a senior Python developer…') }]);
-
     await panel.trigger();
     await flush();
-    expect(panel.currentPhase).toBe('result');
-    expect(textarea.value).toBe('make a snake game in python'); // untouched while reviewing
-    const run = sent.find((m) => m.type === 'content/run');
-    expect(run).toMatchObject({ operation: 'optimize', technique: 'auto', text: 'make a snake game in python', engine: 'default' });
-
-    const resultBox = shadow().querySelector('textarea.result') as HTMLTextAreaElement;
-    expect(resultBox.value).toBe('You are a senior Python developer…');
-    resultBox.value = 'Edited by me';
-    resultBox.dispatchEvent(new Event('input'));
-
-    click(button(shadow(), /Replace in input/));
-    expect(textarea.value).toBe('Edited by me');
-    expect(panel.isOpen).toBe(false);
-
+    expect(textarea.value).toBe('You are a senior Python developer…');
+    expect(panel.isOpen).toBe(false); // no review panel
+    expect(sent.find((m) => m.type === 'content/run')).toMatchObject({ operation: 'optimize', technique: 'auto', engine: 'default' });
+    expect(toastText(shadow())).toContain('Enhanced with local template.');
     click(button(shadow(), /^Undo$/));
     expect(textarea.value).toBe('make a snake game in python');
   });
 
-  it('shows provider errors with a local option and never changes the text', async () => {
+  it('names the AI provider when it was used', async () => {
+    setupField();
+    const { panel, shadow } = mountPanel(chatgpt, PROVIDER_CONTEXT, [
+      { ok: true, result: result('AI prompt', { source: { kind: 'provider', providerId: 'p1', providerName: 'OpenRouter', modelId: 'openai/gpt-5.5' } }) },
+    ]);
+    await panel.trigger();
+    await flush();
+    expect(toastText(shadow())).toContain('Enhanced with OpenRouter.');
+  });
+
+  it('falls back to the local template when the provider fails, and says why', async () => {
     const textarea = setupField();
     const { panel, shadow, sent } = mountPanel(chatgpt, PROVIDER_CONTEXT, [
-      { ok: false, error: { code: 'RATE_LIMITED', message: 'Rate limit exceeded', retryable: true, providerName: 'OpenRouter' } },
-      (m) => ({ ok: true, result: result(`local for ${(m as { engine: string }).engine}`) }),
+      { ok: false, error: { code: 'INSUFFICIENT_CREDITS', message: 'Your prepayment credits are depleted.', retryable: false, providerName: 'Google Gemini' } },
+      (m) => ({ ok: true, result: result(`local (${(m as { engine: string }).engine})`) }),
     ]);
     await panel.trigger();
     await flush();
-    expect(panel.currentPhase).toBe('error');
-    expect(shadow().textContent).toContain('Rate limit reached');
-    expect(textarea.value).toBe('make a snake game in python');
-
-    click(button(shadow(), /Use local engine/));
     await flush();
-    await flush();
-    expect(sent.filter((m) => m.type === 'content/run').at(-1)).toMatchObject({ engine: 'local' });
-    expect(panel.currentPhase).toBe('result');
-    expect(textarea.value).toBe('make a snake game in python');
+    const runs = sent.filter((m) => m.type === 'content/run');
+    expect(runs.map((m) => (m as { engine: string }).engine)).toEqual(['default', 'local']);
+    expect(textarea.value).toBe('local (local)');
+    expect(panel.isOpen).toBe(false);
+    expect(toastText(shadow())).toContain('Google Gemini: out of credits. Used the local template instead.');
+    expect(button(shadow(), /^Settings$/)).toBeDefined();
+    expect(button(shadow(), /^Undo$/)).toBeDefined();
   });
 
-  it('asks for consent before the first send to a provider', async () => {
-    setupField();
-    const { panel, shadow, sent } = mountPanel(chatgpt, { ...PROVIDER_CONTEXT }, [
-      {
-        ok: false,
-        error: { code: 'CONSENT_REQUIRED', message: 'confirm', retryable: false },
-        consent: { kind: 'provider', providerId: 'p1', providerName: 'OpenRouter', host: 'openrouter.ai', privacyNote: 'Free models may log prompts.' },
+  it('shows a short message when there is no text, without running anything', async () => {
+    document.body.innerHTML = '<textarea id="t"></textarea>';
+    (document.getElementById('t') as HTMLTextAreaElement).focus();
+    const { panel, shadow, sent } = mountPanel();
+    await panel.trigger();
+    expect(toastText(shadow())).toContain('Type something in the text box first.');
+    expect(panel.isOpen).toBe(false);
+    expect(sent.some((m) => m.type === 'content/run')).toBe(false);
+  });
+
+  it('never writes a slow result into a different field', async () => {
+    document.body.innerHTML = '<textarea id="a"></textarea><textarea id="b"></textarea>';
+    const a = document.getElementById('a') as HTMLTextAreaElement;
+    const b = document.getElementById('b') as HTMLTextAreaElement;
+    a.value = 'first idea';
+    a.focus();
+    let release: (() => void) | undefined;
+    const slow = new Promise<RunResponse>((resolve) => {
+      release = () => resolve({ ok: true, result: result('late result') });
+    });
+    const sent: ContentMessage[] = [];
+    let shadow: ShadowRoot | null = null;
+    const original = HTMLElement.prototype.attachShadow;
+    vi.spyOn(HTMLElement.prototype, 'attachShadow').mockImplementation(function (this: HTMLElement, init: ShadowRootInit) {
+      shadow = original.call(this, init);
+      return shadow;
+    });
+    let panel: MetaPromptPanel | null = null;
+    const tracker = new TargetTracker(chatgpt, (node) => panel?.owns(node) ?? false);
+    panel = new MetaPromptPanel({
+      platform: chatgpt,
+      tracker,
+      css: '',
+      messenger: {
+        async send<T>(message: ContentMessage): Promise<T> {
+          sent.push(message);
+          if (message.type === 'content/context') return { ok: true, context: LOCAL_CONTEXT } as T;
+          if (message.type === 'content/run') return (await slow) as T;
+          return { ok: true } as T;
+        },
       },
-      { ok: true, result: result('after consent') },
-    ]);
+    });
+    panel.mount();
+    const first = panel.trigger();
+    await flush();
+    b.focus(); // empty field
     await panel.trigger();
+    release?.();
+    await first;
     await flush();
-    expect(panel.currentPhase).toBe('consent');
-    expect(shadow().textContent).toContain('openrouter.ai');
-    click(button(shadow(), /Send to OpenRouter/));
-    await flush();
-    await flush();
-    await flush();
-    expect(sent.some((m) => m.type === 'content/consent')).toBe(true);
-    expect(panel.currentPhase).toBe('result');
+    expect(b.value).toBe('');
+    expect(a.value).toBe('first idea');
+    expect(sent.some((m) => m.type === 'content/cancel')).toBe(true);
+    expect(shadow).not.toBeNull();
   });
 
-  it('defaults to refine on non-AI sites and to the saved technique on AI sites', async () => {
+  it('defaults to refine on non-AI sites', async () => {
     setupField('hey can u send it tmrw');
     const linked = mountPanel(linkedin, LOCAL_CONTEXT, [{ ok: true, result: result('x', { operation: 'refine' }) }]);
     await linked.panel.trigger();
     expect(linked.sent.find((m) => m.type === 'content/run')).toMatchObject({ operation: 'refine', tone: 'grammar' });
   });
 
-  it('applies immediately when review is turned off, with Undo available', async () => {
-    const textarea = setupField('fix this');
-    const context: ContentContext = { ...LOCAL_CONTEXT, prefs: { ...DEFAULT_PREFS, reviewBeforeApply: false } };
-    const { panel, shadow } = mountPanel(chatgpt, context, [{ ok: true, result: result('Fixed prompt') }]);
-    await panel.trigger();
-    await flush();
-    expect(textarea.value).toBe('Fixed prompt');
-    expect(panel.isOpen).toBe(false);
-    click(button(shadow(), /^Undo$/));
-    expect(textarea.value).toBe('fix this');
-  });
+  it('sends recent chat only when the setting is on', async () => {
+    setupField();
+    document.body.insertAdjacentHTML('beforeend', '<div data-message-author-role="user">earlier question</div>');
+    const off = mountPanel(chatgpt, PROVIDER_CONTEXT, [{ ok: true, result: result('one') }]);
+    await off.panel.trigger();
+    expect((off.sent.find((m) => m.type === 'content/run') as { history?: string[] }).history).toBeUndefined();
+    off.panel.host.remove();
+    vi.restoreAllMocks(); // the next mount installs its own attachShadow spy
 
-  it('explains what to do when there is no text', async () => {
-    document.body.innerHTML = '<textarea id="t"></textarea>';
-    (document.getElementById('t') as HTMLTextAreaElement).focus();
-    const { panel, shadow, sent } = mountPanel();
-    await panel.trigger();
-    expect(panel.currentPhase).toBe('error');
-    expect(shadow().textContent).toContain('Type something in the text box first.');
-    expect(sent.some((m) => m.type === 'content/run')).toBe(false);
+    const textarea = document.getElementById('t') as HTMLTextAreaElement;
+    textarea.value = 'make a snake game in python';
+    textarea.focus();
+    const on = mountPanel(chatgpt, { ...PROVIDER_CONTEXT, prefs: { ...DEFAULT_PREFS, includeHistory: true } }, [{ ok: true, result: result('two') }]);
+    await on.panel.trigger();
+    expect((on.sent.find((m) => m.type === 'content/run') as { history?: string[] }).history).toEqual(['earlier question']);
   });
 
   it('ignores clicks the page synthesizes', async () => {
@@ -252,21 +279,51 @@ describe('review panel', () => {
     expect(sent.length).toBe(0);
     expect(panel.isOpen).toBe(false);
   });
+});
 
-  it('offers chat history only when enabled, and sends it only when ticked', async () => {
-    setupField();
-    document.body.insertAdjacentHTML('beforeend', '<div data-message-author-role="user">earlier question</div>');
-    const context: ContentContext = { ...PROVIDER_CONTEXT, prefs: { ...DEFAULT_PREFS, includeHistory: true } };
-    const { panel, shadow, sent } = mountPanel(chatgpt, context, [
-      { ok: true, result: result('first') },
-      { ok: true, result: result('second') },
+describe('review panel (optional setting)', () => {
+  const REVIEW_LOCAL: ContentContext = { ...LOCAL_CONTEXT, prefs: { ...DEFAULT_PREFS, reviewFirst: true } };
+  const REVIEW_PROVIDER: ContentContext = { ...PROVIDER_CONTEXT, prefs: { ...DEFAULT_PREFS, reviewFirst: true } };
+  function setupField(value = 'make a snake game in python') {
+    document.body.innerHTML = '<textarea id="t"></textarea>';
+    const textarea = document.getElementById('t') as HTMLTextAreaElement;
+    textarea.value = value;
+    textarea.focus();
+    return textarea;
+  }
+
+  it('keeps the original text until the user clicks Replace', async () => {
+    const textarea = setupField();
+    const { panel, shadow } = mountPanel(chatgpt, REVIEW_LOCAL, [{ ok: true, result: result('You are a senior Python developer…') }]);
+    await panel.trigger();
+    await flush();
+    expect(panel.currentPhase).toBe('result');
+    expect(textarea.value).toBe('make a snake game in python');
+    const resultBox = shadow().querySelector('textarea.result') as HTMLTextAreaElement;
+    resultBox.value = 'Edited by me';
+    resultBox.dispatchEvent(new Event('input'));
+    click(button(shadow(), /Replace in input/));
+    expect(textarea.value).toBe('Edited by me');
+    click(button(shadow(), /^Undo$/));
+    expect(textarea.value).toBe('make a snake game in python');
+  });
+
+  it('shows provider errors with a local option and does not change the text', async () => {
+    const textarea = setupField();
+    const { panel, shadow, sent } = mountPanel(chatgpt, REVIEW_PROVIDER, [
+      { ok: false, error: { code: 'RATE_LIMITED', message: 'Rate limit exceeded', retryable: true, providerName: 'OpenRouter' } },
+      (m) => ({ ok: true, result: result(`local for ${(m as { engine: string }).engine}`) }),
     ]);
     await panel.trigger();
     await flush();
-    expect((sent.find((m) => m.type === 'content/run') as { history?: string[] }).history).toBeUndefined();
-    const checkbox = shadow().querySelector('.history-row input') as HTMLInputElement;
-    checkbox.click();
+    expect(panel.currentPhase).toBe('error');
+    expect(shadow().textContent).toContain('Rate limit reached');
+    expect(textarea.value).toBe('make a snake game in python');
+    click(button(shadow(), /Use local engine/));
     await flush();
-    expect((sent.filter((m) => m.type === 'content/run').at(-1) as { history?: string[] }).history).toEqual(['earlier question']);
+    await flush();
+    expect(sent.filter((m) => m.type === 'content/run').at(-1)).toMatchObject({ engine: 'local' });
+    expect(panel.currentPhase).toBe('result');
+    expect(textarea.value).toBe('make a snake game in python');
   });
 });

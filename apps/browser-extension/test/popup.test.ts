@@ -63,11 +63,11 @@ describe('popup', () => {
     await boot();
     const text = root().textContent ?? '';
     expect(text).toContain('MetaPrompt');
-    expect(text).toContain('AI Prompt Engineer');
-    expect(text).toContain('Offline templates active');
+    expect(text).toContain('Prompt engineer & writing refiner');
+    expect(text).toContain('Local templates');
     expect(root().querySelectorAll('.technique-card')).toHaveLength(6);
     for (const label of ['Auto', 'Expert Persona', 'Chain of Thought', 'Few-Shot', 'Zero-Shot', 'ReAct']) expect(text).toContain(label);
-    expect(root().querySelectorAll('.platform-pill')).toHaveLength(3);
+    expect(text).toContain('Works on ChatGPT, Gemini, Claude');
     expect(root().querySelector('svg.ui-icon')).not.toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe('popup', () => {
 
   it('refiner tab saves the tone and enables custom sites', async () => {
     const { fake } = await boot();
-    byText('Refiner')!.click();
+    byText(/^Refine$/)!.click();
     await flush();
     expect(root().querySelectorAll('.tone-card')).toHaveLength(3);
     byText('Professional')!.click();
@@ -102,19 +102,17 @@ describe('popup', () => {
 
   it('adds a provider, discovers models and selects one without exposing the key', async () => {
     const { store } = await boot();
-    byText('Settings')!.click();
+    byText(/^Settings$/)!.click();
     await flush();
     expect(root().textContent).toContain('Local templates');
+    expect(root().textContent).not.toContain('Engine');
 
-    byText('AI provider')!.click();
-    await flush();
-    expect(root().querySelector('.editor')).not.toBeNull();
     const chip = [...root().querySelectorAll<HTMLButtonElement>('.preset-chip')].find((b) => b.textContent === 'OpenRouter');
     chip!.click();
     await flush();
     expect(root().querySelector('.preset-chip.selected')?.textContent).toBe('OpenRouter');
     type(root().querySelector('#mp-key') as HTMLInputElement, 'sk-or-v1-popupkey123456');
-    byText('Save & use')!.click();
+    byText('Save key')!.click();
     await flush(12);
 
     const [provider] = await store.getProviders();
@@ -122,7 +120,7 @@ describe('popup', () => {
     expect(await store.getSecrets(provider!.id)).toEqual({ apiKey: 'sk-or-v1-popupkey123456' });
     expect(await store.getEngine()).toEqual({ mode: 'provider', activeProviderId: provider!.id });
     expect(root().textContent).not.toContain('sk-or-v1-popupkey123456');
-    expect(root().textContent).toContain('••••3456');
+    expect((root().querySelector('#mp-key') as HTMLInputElement).placeholder).toContain('••••3456');
 
     const select = root().querySelector('select[aria-label="AI model"]') as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual([
@@ -134,12 +132,13 @@ describe('popup', () => {
     select.dispatchEvent(new Event('change'));
     await flush(10);
     expect((await store.getProviders())[0]?.selectedModelId).toBe('openai/gpt-5.5');
-    expect(root().textContent).toContain('Discovered · not tested');
+    expect(root().textContent).toContain('Not tested yet');
+    expect(root().textContent).toContain('OpenRouter in use');
   });
 
   it('options page opens on Settings with the page intro', async () => {
     await boot('page');
     expect(root().querySelector('.page-intro')?.textContent).toContain('Your words. Reframed.');
-    expect(root().querySelector('.popup-tabs .active')?.textContent).toContain('Settings');
+    expect(root().querySelector('.popup-tabs .active')?.textContent).toBe('Settings');
   });
 });

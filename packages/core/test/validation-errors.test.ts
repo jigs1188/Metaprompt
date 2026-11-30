@@ -40,6 +40,10 @@ describe('classifyHost', () => {
     ['nas.local', 'private'],
     ['intranet', 'private'],
     ['metadata.google.internal', 'link-local'],
+    ['[::7f00:1]', 'loopback'],
+    ['[fec0::1]', 'private'],
+    ['[64:ff9b::a00:1]', 'private'],
+    ['[64:ff9b::808:808]', 'public'],
   ])('%s → %s', (host, expected) => {
     expect(classifyHost(host)).toBe(expected);
   });

@@ -60,10 +60,12 @@ function classifyIPv6(groups: number[]): HostClass {
   const allZeroBefore = (n: number) => groups.slice(0, n).every((g) => g === 0);
   if (allZeroBefore(7) && g7 === 1) return 'loopback';
   if (allZeroBefore(8)) return 'reserved';
-  if (allZeroBefore(5) && g5 === 0xffff) {
-    return classifyIPv4([g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff]);
-  }
+  const embedded = () => classifyIPv4([g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff]);
+  if (allZeroBefore(5) && g5 === 0xffff) return embedded(); // ::ffff:a.b.c.d (IPv4-mapped)
+  if (allZeroBefore(6)) return embedded(); // ::a.b.c.d (IPv4-compatible)
+  if (g0 === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0)) return embedded(); // NAT64
   if ((g0 & 0xffc0) === 0xfe80) return 'link-local';
+  if ((g0 & 0xffc0) === 0xfec0) return 'private'; // deprecated site-local
   if ((g0 & 0xfe00) === 0xfc00) return 'private';
   if ((g0 & 0xff00) === 0xff00) return 'reserved';
   return 'public';

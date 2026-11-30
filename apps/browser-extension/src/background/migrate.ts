@@ -8,6 +8,10 @@ import { SCHEMA_VERSION, type Store } from './store.ts';
 export const LEGACY_SYNC_KEYS = ['geminiApiKey', 'selectedModel', 'selectedTechnique', 'selectedMode'] as const;
 export const LEGACY_LOCAL_KEYS = ['customSites', 'cachedModels', 'modelsTimestamp', 'enhanceCount', 'lastUsed'] as const;
 
+/** How long the 2.x key stays in browser sync so other synced browsers can migrate too. */
+export const LEGACY_SYNC_GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+export const LEGACY_SYNC_CLEANUP_KEY = 'mp.legacySyncCleanupAt';
+
 export interface MigrationReport {
   migrated: boolean;
   fromVersion: number;
@@ -18,7 +22,8 @@ export interface MigrationReport {
 
 /**
  * Upgrades MetaPrompt 2.x storage to schema 3:
- * - the Gemini key moves from storage.sync to local-only storage,
+ * - the Gemini key is copied to local-only storage; the synced copy is removed
+ *   after a grace period so other synced browsers can migrate first,
  * - the single global technique/mode becomes separate prompt and refine defaults,
  * - "Auto" model selection becomes "choose a model" (no hidden fallback chain),
  * - custom sites are kept.
@@ -42,8 +47,14 @@ export async function migrate(api: ExtensionApi, store: Store): Promise<Migratio
   // Preferences: 2.x stored one global chip that was either a technique or a tone.
   const prefs: Partial<Prefs> = {};
   const technique = legacySync.selectedTechnique;
-  if (legacySync.selectedMode === 'refine' && isRefineToneId(technique)) prefs.defaultTone = technique;
-  else if (isTechniqueId(technique)) prefs.defaultTechnique = technique;
+  if (legacySync.selectedMode === 'refine') {
+    // 2.x applied the chosen mode on every site.
+    prefs.aiSitesAction = 'refine';
+    prefs.otherSitesAction = 'refine';
+    if (isRefineToneId(technique)) prefs.defaultTone = technique;
+  } else if (isTechniqueId(technique)) {
+    prefs.defaultTechnique = technique;
+  }
   if (Object.keys(prefs).length) await store.setPrefs(prefs);
 
   // Custom sites.
@@ -58,15 +69,18 @@ export async function migrate(api: ExtensionApi, store: Store): Promise<Migratio
 
   // Gemini key and model.
   const key = typeof legacySync.geminiApiKey === 'string' ? legacySync.geminiApiKey.trim() : '';
-  if (key && !(await store.getProviders()).some((p) => p.id === 'gemini')) {
+  // Checks the saved key, not just the provider entry, so an interrupted migration completes on rerun.
+  if (key && !(await store.getSecrets('gemini')).apiKey) {
     const legacyModel = typeof legacySync.selectedModel === 'string' ? legacySync.selectedModel : 'auto';
     const model = legacyModel !== 'auto' ? validateModelId(legacyModel) : null;
-    const config = createProviderConfig('gemini', {
-      id: 'gemini',
-      selectedModelId: model?.ok ? model.id : null,
-      manualModels: model?.ok ? [model.id] : [],
-    });
-    await store.upsertProvider(config);
+    if (!(await store.getProvider('gemini'))) {
+      const config = createProviderConfig('gemini', {
+        id: 'gemini',
+        selectedModelId: model?.ok ? model.id : null,
+        manualModels: model?.ok ? [model.id] : [],
+      });
+      await store.upsertProvider(config);
+    }
     await store.setSecrets('gemini', { apiKey: key });
     await store.setEngine({ mode: 'provider', activeProviderId: 'gemini' });
     report.geminiKeyMoved = true;
@@ -76,12 +90,22 @@ export async function migrate(api: ExtensionApi, store: Store): Promise<Migratio
   await store.setSchema(SCHEMA_VERSION);
   report.migrated = true;
 
-  // Remove legacy data only after the new data is safely stored.
-  try {
-    await syncArea.remove('geminiApiKey');
-  } catch {
-    /* ignore */
-  }
+  // Remove legacy data only after the new data is safely stored. The synced key
+  // waits for the grace period (see cleanupLegacySync).
+  if (key) await api.storage.local.set({ [LEGACY_SYNC_CLEANUP_KEY]: Date.now() + LEGACY_SYNC_GRACE_MS });
   await api.storage.local.remove(['cachedModels', 'modelsTimestamp']);
   return report;
+}
+
+/** Removes the 2.x Gemini key from browser sync once the grace period has passed. */
+export async function cleanupLegacySync(api: ExtensionApi, now = Date.now()): Promise<boolean> {
+  const marker = (await api.storage.local.get(LEGACY_SYNC_CLEANUP_KEY))[LEGACY_SYNC_CLEANUP_KEY];
+  if (typeof marker !== 'number' || now < marker) return false;
+  try {
+    await (api.storage.sync ?? api.storage.local).remove('geminiApiKey');
+  } catch {
+    return false;
+  }
+  await api.storage.local.remove(LEGACY_SYNC_CLEANUP_KEY);
+  return true;
 }

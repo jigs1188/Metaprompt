@@ -33,11 +33,18 @@ function createMessenger(api: ExtensionApi): Messenger {
 
 function boot(): void {
   const flag = window as Window & { __metapromptV3?: boolean };
-  if (flag.__metapromptV3) return;
+  if (flag.__metapromptV3) return; // already running in this script world
   flag.__metapromptV3 = true;
 
-  // Remove the 2.x button left behind by an older version in an open tab.
+  // After an update the previous version's script may still run in its own world.
+  // The DOM is shared, so an attribute on <html> tells it to stand down.
+  const instance = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  document.documentElement.setAttribute('data-metaprompt-instance', instance);
+  const current = () => document.documentElement.getAttribute('data-metaprompt-instance') === instance;
+
+  // Remove buttons left behind by older versions in this tab.
   document.getElementById('metaprompt-button-host')?.remove();
+  document.getElementById('metaprompt-v3-host')?.remove();
 
   const api = getApi();
   const platform = detectPlatform(location.hostname);
@@ -51,6 +58,7 @@ function boot(): void {
   document.addEventListener(
     'keydown',
     (event) => {
+      if (!current()) return;
       if (event.isTrusted === false || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
       if (event.code !== 'KeyP' && event.key.toLowerCase() !== 'p') return;
       if (panel?.owns(event.target as Node)) return; // typing inside the panel
@@ -62,7 +70,15 @@ function boot(): void {
   );
 
   // Single-page apps sometimes rebuild the document; keep the sparkle attached.
-  new MutationObserver(() => panel?.ensureMounted()).observe(document.documentElement, { childList: true });
+  const observer = new MutationObserver(() => {
+    if (!current()) {
+      observer.disconnect();
+      panel?.host.remove();
+      return;
+    }
+    panel?.ensureMounted();
+  });
+  observer.observe(document.documentElement, { childList: true, attributes: true, attributeFilter: ['data-metaprompt-instance'] });
 }
 
 boot();

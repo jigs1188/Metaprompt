@@ -86,23 +86,19 @@ describe('local mode', () => {
 });
 
 describe('provider mode', () => {
-  it('requires a model, then consent, before anything is sent', async () => {
+  it('uses local templates without a key, then the provider once a key and model are set', async () => {
     const t = await setup();
-    const id = await addOpenRouter(t);
+    const saved = await t.ui<{ ok: true } & SaveProviderResult>({ type: 'ui/saveProvider', draft: { presetId: 'openrouter' }, activate: true });
+    const id = saved.provider.config.id;
 
-    const noModel = await t.content<RunResponse>(runMessage());
-    expect(noModel).toMatchObject({ ok: false, error: { code: 'NO_MODEL' } });
-
-    await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'meta/llama-free:free' });
-    const needsConsent = await t.content<RunResponse>(runMessage());
-    expect(needsConsent).toMatchObject({
-      ok: false,
-      error: { code: 'CONSENT_REQUIRED' },
-      consent: { kind: 'provider', providerId: id, providerName: 'OpenRouter', host: 'openrouter.ai' },
-    });
+    // A provider without its key behaves like 2.x without a key: local templates, no error.
+    expect(await t.content<RunResponse>(runMessage())).toMatchObject({ ok: true, result: { source: { kind: 'local' } } });
     expect(t.fetch).not.toHaveBeenCalled();
 
-    await t.content({ type: 'content/consent', providerId: id });
+    await t.ui({ type: 'ui/saveProvider', draft: { id, presetId: 'openrouter' }, apiKey: 'sk-or-v1-secretkey123456' });
+    expect(await t.content<RunResponse>(runMessage())).toMatchObject({ ok: false, error: { code: 'NO_MODEL' } });
+
+    await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'meta/llama-free:free' });
     const done = await t.content<RunResponse>(runMessage());
     expect(done).toMatchObject({
       ok: true,
@@ -113,11 +109,10 @@ describe('provider mode', () => {
     expect(JSON.stringify(call.body)).toContain('Technique: Chain of Thought');
   });
 
-  it('reports provider errors without silently falling back to local templates', async () => {
+  it('reports provider errors so the page can fall back and say why', async () => {
     const t = await setup({}, async () => json({ error: { code: 429, message: 'Rate limit exceeded' } }, 429));
     const id = await addOpenRouter(t);
     await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'openai/gpt-5.5' });
-    await t.ui({ type: 'ui/grantConsent', providerId: id });
     const response = await t.content<RunResponse>(runMessage());
     expect(response).toMatchObject({ ok: false, error: { code: 'RATE_LIMITED', providerName: 'OpenRouter' } });
   });
@@ -126,7 +121,6 @@ describe('provider mode', () => {
     const t = await setup();
     const id = await addOpenRouter(t);
     await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'openai/gpt-5.5' });
-    await t.ui({ type: 'ui/grantConsent', providerId: id });
 
     await t.content(runMessage({ history: ['secret earlier message'] }));
     expect(JSON.stringify(t.calls.at(-1)!.body)).not.toContain('secret earlier message');
@@ -140,7 +134,6 @@ describe('provider mode', () => {
     const t = await setup({ firefox: true, dataCollection: false });
     const id = await addOpenRouter(t);
     await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'openai/gpt-5.5' });
-    await t.ui({ type: 'ui/grantConsent', providerId: id });
     const blocked = await t.content<RunResponse>(runMessage());
     expect(blocked).toMatchObject({ ok: false, error: { code: 'CONSENT_REQUIRED' }, consent: { kind: 'browser' } });
     t.fake.state.dataCollection = true;
@@ -151,7 +144,6 @@ describe('provider mode', () => {
     const t = await setup({ hostAccess: false });
     const id = await addOpenRouter(t);
     await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'openai/gpt-5.5' });
-    await t.ui({ type: 'ui/grantConsent', providerId: id });
     expect(await t.content<RunResponse>(runMessage())).toMatchObject({ ok: false, error: { code: 'PERMISSION_REQUIRED' } });
     expect(t.fetch).not.toHaveBeenCalled();
   });
@@ -168,7 +160,6 @@ describe('provider mode', () => {
     );
     const id = await addOpenRouter(t);
     await t.ui({ type: 'ui/selectModel', providerId: id, modelId: 'openai/gpt-5.5' });
-    await t.ui({ type: 'ui/grantConsent', providerId: id });
     const pending = t.content<RunResponse>(runMessage({ requestId: 'slow' }));
     await new Promise((r) => setTimeout(r, 10));
     expect(await t.content({ type: 'content/cancel', requestId: 'slow' })).toEqual({ ok: true, cancelled: true });
@@ -290,6 +281,23 @@ describe('provider configuration', () => {
     expect((await t.store.getProvider(id))?.authStyle).toBe('x-api-key');
   });
 
+  it('does not send saved credentials to a new host', async () => {
+    const t = await setup();
+    const saved = await t.ui<{ ok: true } & SaveProviderResult>({
+      type: 'ui/saveProvider',
+      draft: { presetId: 'custom', name: 'Gateway', baseUrl: 'https://a.example.com/v1' },
+      apiKey: 'key-for-a',
+      headers: [{ name: 'X-Org', value: 'acme' }],
+    });
+    const id = saved.provider.config.id;
+    const moved = await t.ui<{ ok: true } & SaveProviderResult>({
+      type: 'ui/saveProvider',
+      draft: { id, presetId: 'custom', name: 'Gateway', baseUrl: 'https://b.example.com/v1' },
+    });
+    expect(moved.warnings[0]).toContain('saved key was removed');
+    expect(await t.store.getSecrets(id)).toEqual({});
+  });
+
   it('fixes preset endpoints so they cannot be redirected', async () => {
     const t = await setup();
     const saved = await t.ui<{ ok: true } & SaveProviderResult>({
@@ -330,14 +338,7 @@ describe('router security', () => {
     await addOpenRouter(t);
     const reply = await t.content<{ ok: true; context: unknown }>({ type: 'content/context' });
     expect(JSON.stringify(reply)).not.toContain('sk-or-v1');
-    expect(reply.context).toMatchObject({ engine: { mode: 'provider', providerName: 'OpenRouter', consented: false } });
-  });
-
-  it('lets a content script confirm consent only for the active provider', async () => {
-    const t = await setup();
-    const id = await addOpenRouter(t);
-    expect(await t.content({ type: 'content/consent', providerId: 'someone-else' })).toMatchObject({ ok: false });
-    expect(await t.content({ type: 'content/consent', providerId: id })).toEqual({ ok: true });
+    expect(reply.context).toMatchObject({ engine: { mode: 'provider', providerName: 'OpenRouter', ready: false } });
   });
 });
 

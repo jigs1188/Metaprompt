@@ -52,6 +52,20 @@ describe('requestJson', () => {
   });
 });
 
+describe('error mapping details', () => {
+  const post = { ...get, method: 'POST' as const, purpose: 'completion' as const };
+  it.each([
+    [404, { detail: 'Not Found' }, 'INVALID_CONFIG'],
+    [404, { error: { message: 'The model gpt-x does not exist' } }, 'MODEL_NOT_FOUND'],
+    [400, { error: { code: 400, message: 'User location is not supported for the API use.', status: 'FAILED_PRECONDITION' } }, 'FORBIDDEN'],
+    [429, { error: { code: 429, message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: x' } }, 'INSUFFICIENT_CREDITS'],
+    [429, { error: { code: 429, message: 'Quota exceeded for metric: requests, limit: 15' } }, 'RATE_LIMITED'],
+  ] as const)('HTTP %i %j → %s', async (status, body, code) => {
+    const { fetch } = mockFetch(() => jsonResponse(body, status));
+    await expect(requestJson(target, ctx(fetch), post)).rejects.toMatchObject({ code });
+  });
+});
+
 describe('headers and retry-after', () => {
   it('never lets custom headers override auth or protocol headers', () => {
     const t = makeTarget(

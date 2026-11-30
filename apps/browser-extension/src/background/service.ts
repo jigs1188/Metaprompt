@@ -52,7 +52,7 @@ import {
   type Prefs,
   type ProviderView,
 } from '../shared/state.ts';
-import { migrate } from './migrate.ts';
+import { cleanupLegacySync, migrate } from './migrate.ts';
 import { allContentPatterns, injectIntoOpenTabs, syncCustomSiteScripts } from './sites.ts';
 import type { ModelCacheEntry, Store } from './store.ts';
 
@@ -138,7 +138,7 @@ export class BackgroundService {
 
   ensureReady(): Promise<void> {
     this.ready ??= migrate(this.api, this.store).then(
-      () => undefined,
+      () => cleanupLegacySync(this.api, this.now()).then(() => undefined, () => undefined),
       (error: unknown) => {
         this.ready = null;
         throw error;
@@ -268,7 +268,8 @@ export class BackgroundService {
     const config = await this.store.getProvider(activeProviderId);
     if (!config) return { mode: 'local' };
     const host = hostOf(config.baseUrl);
-    const consent = (await this.store.getConsent())[config.id];
+    const secrets = await this.store.getSecrets(config.id);
+    const preset = presetFor(config.presetId);
     const browserConsent = await this.browserConsent();
     return {
       mode: 'provider',
@@ -276,13 +277,17 @@ export class BackgroundService {
       providerName: config.name,
       modelId: config.selectedModelId,
       host,
-      consented: consent?.host === host,
+      ready: Boolean(config.selectedModelId) && (!preset.keyRequired || Boolean(secrets.apiKey)),
       browserConsentNeeded: browserConsent.supported && !browserConsent.granted,
       privacyNote: presetFor(config.presetId).privacyNote,
     };
   }
 
   async run(message: ContentRunRequest, tabKey: string): Promise<RunResponse> {
+    // Register first so a Cancel that arrives while settings load still stops the request.
+    this.inflight.get(tabKey)?.controller.abort();
+    const controller = new AbortController();
+    this.inflight.set(tabKey, { requestId: message.requestId, controller });
     await this.ensureReady();
     let secretsForRedaction: string[] = [];
     try {
@@ -292,7 +297,8 @@ export class BackgroundService {
       if (isRefineToneId(message.tone)) request.tone = message.tone;
 
       const engine = await this.store.getEngine();
-      if (message.engine === 'local' || engine.mode === 'local') {
+      if (message.engine === 'local' || engine.mode === 'local' || !(await this.providerHasKey(engine.activeProviderId))) {
+        // No provider, or a provider without its key: local templates, exactly like 2.x without a key.
         return { ok: true, result: runLocal(request) };
       }
 
@@ -303,19 +309,6 @@ export class BackgroundService {
       if (browserConsent.supported && !browserConsent.granted) {
         return this.consentRequired({ kind: 'browser', providerName: active.config.name }, active.config.name);
       }
-      const consent = (await this.store.getConsent())[active.config.id];
-      if (consent?.host !== active.host) {
-        return this.consentRequired(
-          {
-            kind: 'provider',
-            providerId: active.config.id,
-            providerName: active.config.name,
-            host: active.host,
-            privacyNote: active.preset.privacyNote,
-          },
-          active.config.name,
-        );
-      }
 
       // History is accepted only when the user enabled it in settings (defence in depth).
       const prefs = await this.store.getPrefs();
@@ -323,9 +316,7 @@ export class BackgroundService {
         request.history = message.history.filter((h): h is string => typeof h === 'string').slice(-8);
       }
 
-      this.inflight.get(tabKey)?.controller.abort();
-      const controller = new AbortController();
-      this.inflight.set(tabKey, { requestId: message.requestId, controller });
+      if (controller.signal.aborted) throw new MetaPromptError('CANCELLED', 'The request was cancelled.');
       const stopHeartbeat = this.startHeartbeat();
       try {
         const cached = await this.store.getModelCache(active.config.id);
@@ -339,10 +330,11 @@ export class BackgroundService {
         return { ok: true, result: await runWithClient(request, client) };
       } finally {
         stopHeartbeat();
-        if (this.inflight.get(tabKey)?.controller === controller) this.inflight.delete(tabKey);
       }
     } catch (error) {
       return { ok: false, error: toErrorPayload(error, secretsForRedaction) };
+    } finally {
+      if (this.inflight.get(tabKey)?.controller === controller) this.inflight.delete(tabKey);
     }
   }
 
@@ -351,7 +343,7 @@ export class BackgroundService {
       ok: false,
       error: {
         code: 'CONSENT_REQUIRED',
-        message: `Confirm that MetaPrompt may send your text to ${providerName}.`,
+        message: `Firefox needs your permission before MetaPrompt sends text to ${providerName}.`,
         retryable: false,
         providerName,
       },
@@ -367,19 +359,13 @@ export class BackgroundService {
     return true;
   }
 
-  /** Consent from the in-page panel. Only the currently active provider can be confirmed. */
-  async contentConsent(providerId: string): Promise<void> {
-    const engine = await this.store.getEngine();
-    if (engine.activeProviderId !== providerId) {
-      throw new MetaPromptError('INVALID_CONFIG', 'Only the active provider can be confirmed.');
-    }
-    await this.grantConsent(providerId);
-  }
-
-  async grantConsent(providerId: string): Promise<void> {
+  /** True when the provider exists and has a key (or does not need one). */
+  private async providerHasKey(providerId: string | null): Promise<boolean> {
+    if (!providerId) return false;
     const config = await this.store.getProvider(providerId);
-    if (!config) throw new MetaPromptError('NO_PROVIDER', 'That provider no longer exists.');
-    await this.store.setConsent(providerId, hostOf(config.baseUrl));
+    if (!config) return false;
+    if (!presetFor(config.presetId).keyRequired) return true;
+    return Boolean((await this.store.getSecrets(providerId)).apiKey);
   }
 
   async fonts(): Promise<FontPayload[]> {
@@ -406,13 +392,12 @@ export class BackgroundService {
 
   async uiState(): Promise<UiState> {
     await this.ensureReady();
-    const [prefs, engine, providers, sites, keyStorage, consent, allSecrets, browserConsent, hostAccess] = await Promise.all([
+    const [prefs, engine, providers, sites, keyStorage, allSecrets, browserConsent, hostAccess] = await Promise.all([
       this.store.getPrefs(),
       this.store.getEngine(),
       this.store.getProviders(),
       this.store.getSites(),
       this.store.getKeyStorage(),
-      this.store.getConsent(),
       this.store.getAllSecrets(),
       this.browserConsent(),
       this.hostAccess(),
@@ -422,7 +407,7 @@ export class BackgroundService {
       browser: isFirefoxApi(this.api) ? 'firefox' : 'chrome',
       prefs,
       engine,
-      providers: providers.map((config) => this.view(config, allSecrets[config.id] ?? {}, consent[config.id]?.host)),
+      providers: providers.map((config) => this.view(config, allSecrets[config.id] ?? {})),
       sites,
       keyStorage,
       browserConsent,
@@ -430,7 +415,7 @@ export class BackgroundService {
     };
   }
 
-  private view(config: ProviderConfig, secrets: ProviderSecrets, consentHost: string | undefined): ProviderView {
+  private view(config: ProviderConfig, secrets: ProviderSecrets): ProviderView {
     const preset = presetFor(config.presetId);
     const host = hostOf(config.baseUrl);
     const presetView: ProviderView['preset'] = {
@@ -450,7 +435,6 @@ export class BackgroundService {
       keyHint: keyHint(secrets.apiKey),
       headerNames: Object.keys(secrets.headers ?? {}),
       host,
-      consented: consentHost === host,
       preset: presetView,
     };
   }
@@ -565,6 +549,17 @@ export class BackgroundService {
       secrets.headers = headers.headers;
       next.customHeaderNames = Object.keys(headers.headers);
     }
+    if (existing && hostOf(existing.baseUrl) !== hostOf(next.baseUrl)) {
+      // Credentials saved for one host are never sent to another.
+      if (input.apiKey === undefined && secrets.apiKey) {
+        delete secrets.apiKey;
+        warnings.push('The address changed, so the saved key was removed. Enter the key for the new address.');
+      }
+      if (input.headers === undefined && secrets.headers) {
+        delete secrets.headers;
+        next.customHeaderNames = [];
+      }
+    }
     if (preset.keyRequired && !secrets.apiKey) warnings.push(`${next.name} needs an API key before it can be used.`);
 
     // Invalidate cached models, statuses and consent when the endpoint or credentials changed.
@@ -573,14 +568,12 @@ export class BackgroundService {
       const before = await this.fingerprint(existing, previousSecrets);
       const after = await this.fingerprint(next, secrets);
       if (before !== after) await this.store.clearModelData(next.id);
-      if (hostOf(existing.baseUrl) !== hostOf(next.baseUrl)) await this.store.setConsent(next.id, null);
     }
 
     await this.store.upsertProvider(next);
     await this.store.setSecrets(next.id, secrets);
     if (input.activate) await this.store.setEngine({ mode: 'provider', activeProviderId: next.id });
-    const consent = (await this.store.getConsent())[next.id];
-    return { provider: this.view(next, secrets, consent?.host), warnings };
+    return { provider: this.view(next, secrets), warnings };
   }
 
   async deleteProvider(providerId: string): Promise<void> {

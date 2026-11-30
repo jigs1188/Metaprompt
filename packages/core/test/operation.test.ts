@@ -165,7 +165,8 @@ describe('runWithClient', () => {
 describe('cleanModelOutput', () => {
   it.each([
     ['<think>plan</think>\nFinal prompt', 'Final prompt'],
-    ['reasoning without opening tag</think>Final prompt', 'Final prompt'],
+    ['Reason inside <thinking></thinking> tags, then answer.', 'Reason inside <thinking></thinking> tags, then answer.'],
+    ['Explain X.\nClose your reasoning with </think> and then answer.', 'Explain X.\nClose your reasoning with </think> and then answer.'],
     ["Sure! Here's the improved prompt:\nDo X.", 'Do X.'],
     ['```markdown\n**Role:** Expert\n```', '**Role:** Expert'],
     ['```python\nprint(1)\n```', '```python\nprint(1)\n```'],

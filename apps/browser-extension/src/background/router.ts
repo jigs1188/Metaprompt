@@ -49,9 +49,6 @@ async function handleContent(service: BackgroundService, message: ContentMessage
       };
       return service.run(request, tabKey(sender));
     }
-    case 'content/consent':
-      await service.contentConsent(str(message.providerId, 200));
-      return { ok: true };
     case 'content/cancel':
       return { ok: true, cancelled: service.cancel(str(message.requestId, 100), tabKey(sender)) };
     case 'content/openSettings':
@@ -95,9 +92,6 @@ async function handleUi(service: BackgroundService, message: UiMessage): Promise
       return { ok: true, result: await service.testConnection(str(message.providerId, 200)) };
     case 'ui/testModel':
       return { ok: true, status: await service.testModel(str(message.providerId, 200), str(message.modelId, 300)) };
-    case 'ui/grantConsent':
-      await service.grantConsent(str(message.providerId, 200));
-      return { ok: true };
     case 'ui/addSite':
       return { ok: true, sites: await service.addSite(str(message.domain, 300)) };
     case 'ui/removeSite':
@@ -115,8 +109,8 @@ async function handleUi(service: BackgroundService, message: UiMessage): Promise
 
 /**
  * Routes runtime messages. Content scripts are treated as less trusted: they
- * may only run operations, read non-secret context and confirm consent for the
- * active provider. Settings, keys and provider management are reachable only
+ * may only run operations, read non-secret context, cancel, load fonts and
+ * open settings. Settings, keys and provider management are reachable only
  * from the extension's own pages.
  */
 export function createRouter(service: BackgroundService, api: ExtensionApi): Handler {

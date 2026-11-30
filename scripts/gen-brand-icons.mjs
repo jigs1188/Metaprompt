@@ -1,4 +1,4 @@
-// Renders the MetaPrompt brand mark (italic serif "m" on a rose tile) to the
+// Renders the MetaPrompt brand mark (italic serif "m" on a navy tile) to the
 // toolbar/store PNGs in apps/browser-extension/icons. Run once after a design
 // change: node scripts/gen-brand-icons.mjs
 //
@@ -15,8 +15,8 @@ const FONT_URL = 'https://raw.githubusercontent.com/google/fonts/main/ofl/instru
 const FONT_PATH = join(CACHE, 'InstrumentSerif-Italic.ttf');
 const OUT = join(ROOT, 'apps', 'browser-extension', 'icons');
 
-const ROSE = '#CB7087';
-const CREAM = '#FFF1E4';
+const TILE = '#0F3057';
+const INK = '#E7E7DE';
 
 async function ensureFont() {
   if (existsSync(FONT_PATH)) return;
@@ -37,8 +37,8 @@ function svg(size) {
   const fontSize = small ? 150 : 138;
   const baseline = small ? 104 : 100;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="2" y="2" width="124" height="124" rx="${radius}" fill="${ROSE}"/>
-  <text x="61" y="${baseline}" text-anchor="middle" font-family="Instrument Serif" font-style="italic" font-size="${fontSize}" fill="${CREAM}">m</text>
+  <rect x="2" y="2" width="124" height="124" rx="${radius}" fill="${TILE}"/>
+  <text x="61" y="${baseline}" text-anchor="middle" font-family="Instrument Serif" font-style="italic" font-size="${fontSize}" fill="${INK}">m</text>
 </svg>`;
 }
 
@@ -53,5 +53,5 @@ for (const size of [16, 32, 48, 128]) {
   writeFileSync(join(OUT, `icon${size}.png`), png);
   console.log(`icon${size}.png  ${png.length} bytes`);
 }
-writeFileSync(join(OUT, 'icon.svg'), svg(128).replace(/<text[^>]*>m<\/text>/, `<text x="61" y="100" text-anchor="middle" font-family="'Instrument Serif', Georgia, serif" font-style="italic" font-size="138" fill="${CREAM}">m</text>`));
+writeFileSync(join(OUT, 'icon.svg'), svg(128).replace(/<text[^>]*>m<\/text>/, `<text x="61" y="100" text-anchor="middle" font-family="'Instrument Serif', Georgia, serif" font-style="italic" font-size="138" fill="${INK}">m</text>`));
 console.log('icon.svg written');

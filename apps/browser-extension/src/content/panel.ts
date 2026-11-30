@@ -13,6 +13,7 @@ import {
   type TechniqueId,
 } from '@metaprompt/core';
 import { h, icon, replaceChildren } from '../shared/dom.ts';
+import type { IconName } from '../shared/icons.generated.ts';
 import type {
   ConsentInfo,
   ContentContext,
@@ -180,8 +181,18 @@ export class MetaPromptPanel {
   async trigger(): Promise<void> {
     // Read the field before anything else can move focus.
     const snapshot = this.options.tracker.snapshot();
+    // A new trigger supersedes any run still in flight (its result must not land in a different field).
+    const running = this.requestId;
+    if (running) {
+      this.requestId = '';
+      this.fab.classList.remove('working');
+      void this.options.messenger.send({ type: 'content/cancel', requestId: running }).catch(() => undefined);
+    }
+    this.instant = false;
     const keepChoices = this.isOpen;
+    this.error = null;
     await this.loadContext();
+    const contextError = this.error as ErrorPayload | null;
     this.loadFonts();
     if (!keepChoices && this.context) {
       const prefs = this.context.prefs;
@@ -189,7 +200,8 @@ export class MetaPromptPanel {
       this.technique = prefs.defaultTechnique;
       this.tone = prefs.defaultTone;
       this.forceLocal = false;
-      this.includeHistory = false;
+      // Opt-in setting; the review panel shows it as a per-run checkbox.
+      this.includeHistory = prefs.includeHistory;
     }
     this.result = null;
     this.error = null;
@@ -197,30 +209,55 @@ export class MetaPromptPanel {
     this.expandedOriginal = false;
 
     if (!this.context) {
-      this.phase = 'error';
-      this.error ??= { code: 'UNKNOWN', message: 'MetaPrompt is not ready on this page. Refresh and try again.', retryable: false };
-      this.open();
+      this.toast(contextError?.message ?? 'MetaPrompt is not ready on this page. Refresh and try again.', { kind: 'error' });
       return;
     }
+    // Like 2.x: replace directly unless the user turned on "Review before replacing".
+    this.instant = !this.context.prefs.reviewFirst;
     if (!snapshot || !snapshot.text.trim()) {
+      const message = snapshot ? 'Type something in the text box first.' : 'Click into a text box first, then try again.';
+      if (this.instant) {
+        this.toast(message, { kind: 'error' });
+        return;
+      }
       this.snapshot = snapshot;
       this.phase = 'error';
-      this.error = {
-        code: 'EMPTY_INPUT',
-        message: snapshot ? 'Type something in the text box first.' : 'Click into a text box first, then try again.',
-        retryable: false,
-      };
+      this.error = { code: 'EMPTY_INPUT', message, retryable: false };
       this.open();
       return;
     }
     this.snapshot = snapshot;
-    this.instant = !this.context.prefs.reviewBeforeApply;
     if (!this.instant) this.open();
     await this.run();
   }
 
+  private runMessage(requestId: string, forceLocal: boolean): ContentRunRequest {
+    const usingProvider = this.context?.engine.mode === 'provider' && !forceLocal;
+    const message: ContentRunRequest = {
+      type: 'content/run',
+      requestId,
+      operation: this.operation,
+      text: this.snapshot?.text ?? '',
+      engine: forceLocal ? 'local' : 'default',
+      ...(this.operation === 'optimize' ? { technique: this.technique } : { tone: this.tone }),
+    };
+    if (usingProvider && this.includeHistory && this.context?.prefs.includeHistory) {
+      message.history = this.options.tracker.history();
+    }
+    return message;
+  }
+
+  private async send(message: ContentRunRequest): Promise<RunResponse> {
+    try {
+      return await this.options.messenger.send<RunResponse>(message);
+    } catch (error) {
+      return { ok: false, error: this.messagingError(error) };
+    }
+  }
+
   private async run(): Promise<void> {
-    if (!this.snapshot) return;
+    const snapshot = this.snapshot;
+    if (!snapshot) return;
     const requestId = randomId();
     this.requestId = requestId;
     this.phase = 'loading';
@@ -229,30 +266,11 @@ export class MetaPromptPanel {
     this.fab.classList.add('working');
     this.render();
 
-    const engine = this.context?.engine;
-    const usingProvider = engine?.mode === 'provider' && !this.forceLocal;
-    const message: ContentRunRequest = {
-      type: 'content/run',
-      requestId,
-      operation: this.operation,
-      text: this.snapshot.text,
-      engine: this.forceLocal ? 'local' : 'default',
-      ...(this.operation === 'optimize' ? { technique: this.technique } : { tone: this.tone }),
-    };
-    if (usingProvider && this.includeHistory && this.context?.prefs.includeHistory) {
-      message.history = this.options.tracker.history();
-    }
-
-    let response: RunResponse;
-    try {
-      response = await this.options.messenger.send<RunResponse>(message);
-    } catch (error) {
-      response = { ok: false, error: this.messagingError(error) };
-    }
-    if (requestId !== this.requestId) return; // cancelled or superseded
-    this.fab.classList.remove('working');
+    const response = await this.send(this.runMessage(requestId, this.forceLocal));
+    if (requestId !== this.requestId || snapshot !== this.snapshot) return; // cancelled or superseded
 
     if (response.ok) {
+      this.fab.classList.remove('working');
       this.result = response.result;
       this.resultDraft = response.result.text;
       this.phase = 'result';
@@ -261,17 +279,53 @@ export class MetaPromptPanel {
         this.apply();
         return;
       }
+    } else if (this.instant) {
+      this.instant = false;
+      await this.fallbackToLocal(requestId, response.error);
+      return;
     } else if (response.error.code === 'CONSENT_REQUIRED' && response.consent) {
+      this.fab.classList.remove('working');
       this.consent = response.consent;
       this.phase = 'consent';
     } else {
+      this.fab.classList.remove('working');
       this.error = response.error;
       this.phase = 'error';
     }
-    this.instant = false;
     this.open();
     this.render();
     if (this.phase === 'result') this.focusPrimary();
+  }
+
+  /**
+   * Direct-replace mode, like 2.x: when the AI provider fails, use the local
+   * template and say why in the toast. Nothing switches silently.
+   */
+  private async fallbackToLocal(requestId: string, error: ErrorPayload): Promise<void> {
+    if (NO_LOCAL_FALLBACK.has(error.code) || error.code === 'CANCELLED' || !this.snapshot) {
+      this.fab.classList.remove('working');
+      this.toast(describeError(error).title, { kind: 'error' });
+      return;
+    }
+    const snapshot = this.snapshot;
+    const local = await this.send(this.runMessage(requestId, true));
+    if (requestId !== this.requestId || snapshot !== this.snapshot) return;
+    this.fab.classList.remove('working');
+    const engine = this.context?.engine;
+    const provider = error.providerName ?? (engine?.mode === 'provider' ? engine.providerName : 'The AI provider');
+    const reason =
+      error.code === 'CONSENT_REQUIRED' ? 'needs your permission in Firefox' : describeError(error).title.toLowerCase();
+    if (!local.ok) {
+      this.toast(`${provider}: ${reason}.`, { kind: 'error', settings: true });
+      return;
+    }
+    this.result = local.result;
+    this.resultDraft = local.result.text;
+    this.phase = 'result';
+    this.apply({
+      message: `${provider}: ${reason}. Used the local template instead.`,
+      settings: SETTINGS_ERRORS.has(error.code) || error.code === 'CONSENT_REQUIRED',
+    });
   }
 
   private cancel(): void {
@@ -284,18 +338,22 @@ export class MetaPromptPanel {
     this.render();
   }
 
-  /** Writes the approved text into the page. The only place MetaPrompt modifies a page. */
-  private apply(): void {
+  /** Writes the result into the page. The only place MetaPrompt modifies a page. */
+  private apply(warning?: { message: string; settings: boolean }): void {
     if (!this.snapshot || !this.result) return;
     const text = this.resultDraft.trim() ? this.resultDraft : this.result.text;
     const snapshot = this.snapshot;
+    const result = this.result;
     const outcome = this.options.tracker.write(snapshot, text);
     if (outcome === 'replaced') {
       this.lastApplied = snapshot;
       this.close(false);
-      this.toast(snapshot.selection ? 'Selection replaced.' : 'Replaced.', {
-        label: 'Undo',
-        run: () => this.undo(),
+      const source = result.source.kind === 'provider' ? result.source.providerName : 'local template';
+      this.toast(warning?.message ?? `Enhanced with ${source}.`, {
+        kind: warning ? 'warn' : 'info',
+        undo: true,
+        settings: warning?.settings ?? false,
+        icon: warning ? 'warning' : 'sparkles',
       });
       return;
     }
@@ -304,17 +362,19 @@ export class MetaPromptPanel {
         outcome === 'conflict'
           ? 'The text box changed after MetaPrompt read it, so nothing was replaced.'
           : 'MetaPrompt could not place the text in this box.';
-      this.toast(copied ? `${reason} The result is copied — paste it with Ctrl+V.` : reason, undefined, 'error');
+      this.toast(copied ? `${reason} The result is copied — paste it with Ctrl+V.` : reason, { kind: 'error' });
     });
-    this.open();
-    this.render();
+    if (this.context?.prefs.reviewFirst) {
+      this.open();
+      this.render();
+    }
   }
 
   private undo(): void {
     if (!this.lastApplied) return;
     const ok = this.options.tracker.restore(this.lastApplied);
     this.lastApplied = null;
-    this.toast(ok ? 'Original text restored.' : 'Could not restore the original text.', undefined, ok ? 'info' : 'error');
+    this.toast(ok ? 'Original text restored.' : 'Could not restore the original text.', { kind: ok ? 'info' : 'error' });
   }
 
   private loadFonts(): void {
@@ -374,30 +434,53 @@ export class MetaPromptPanel {
     this.panelEl?.querySelector<HTMLButtonElement>('.panel-actions .primary-button')?.focus({ preventScroll: true });
   }
 
-  toast(message: string, action?: { label: string; run: () => void }, kind: 'info' | 'error' = 'info'): void {
+  toast(
+    message: string,
+    options: { kind?: 'info' | 'warn' | 'error'; undo?: boolean; settings?: boolean; icon?: IconName } = {},
+  ): void {
+    const kind = options.kind ?? 'info';
     this.toastEl?.remove();
     clearTimeout(this.toastTimer);
+    const actions: HTMLElement[] = [];
+    if (options.undo) {
+      actions.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: trusted(() => {
+              this.toastEl?.remove();
+              this.undo();
+            }),
+          },
+          'Undo',
+        ),
+      );
+    }
+    if (options.settings) {
+      actions.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: trusted(() => {
+              this.toastEl?.remove();
+              void this.openSettings();
+            }),
+          },
+          'Settings',
+        ),
+      );
+    }
     this.toastEl = h(
       'div',
-      { class: `toast ${kind === 'error' ? 'error' : ''}`, role: 'status' },
-      icon(kind === 'error' ? 'warning' : 'check', 16),
+      { class: `toast ${kind}`, role: kind === 'info' ? 'status' : 'alert' },
+      icon(options.icon ?? (kind === 'info' ? 'check' : 'warning'), 16),
       h('span', null, message),
-      action
-        ? h(
-            'button',
-            {
-              type: 'button',
-              onclick: trusted(() => {
-                this.toastEl?.remove();
-                action.run();
-              }),
-            },
-            action.label,
-          )
-        : null,
+      actions,
     );
     this.container.appendChild(this.toastEl);
-    this.toastTimer = setTimeout(() => this.toastEl?.remove(), action ? 8000 : 5000);
+    this.toastTimer = setTimeout(() => this.toastEl?.remove(), actions.length ? 8000 : 5000);
   }
 
   /* ── Rendering ─────────────────────────────────────────────────────── */
@@ -484,7 +567,9 @@ export class MetaPromptPanel {
     return h('div', { class: 'panel-mode' }, opSelect, styleSelect, chip);
   }
 
+  /** Regenerate, Retry and option changes reload settings first, so the run matches what the panel shows. */
   private async rerun(): Promise<void> {
+    await this.loadContext();
     if (this.snapshot?.text.trim()) await this.run();
     else this.render();
   }
@@ -597,52 +682,15 @@ export class MetaPromptPanel {
   }
 
   private consentView(consent: ConsentInfo): HTMLElement {
-    if (consent.kind === 'browser') {
-      return h(
-        'div',
-        { class: 'message-card' },
-        h('h3', null, 'Firefox needs your permission'),
-        h('p', null, `Before MetaPrompt can send text to ${consent.providerName}, allow it once in MetaPrompt settings.`),
-        h(
-          'div',
-          { class: 'message-actions' },
-          h('button', { class: 'primary-button', type: 'button', onclick: trusted(() => void this.openSettings()) }, icon('settings', 14), 'Open settings'),
-          h('button', { class: 'ghost-button', type: 'button', onclick: trusted(() => this.useLocal()) }, icon('computer', 14), 'Use local engine'),
-        ),
-      );
-    }
-    const history = this.includeHistory ? ' and the recent chat messages you included' : '';
     return h(
       'div',
       { class: 'message-card' },
-      h('h3', null, `Send this to ${consent.providerName}?`),
-      h('p', null, `MetaPrompt will send the text above${history} to ${consent.host} using your API key. This is asked once.`),
-      h('p', { class: 'detail' }, consent.privacyNote),
+      h('h3', null, 'Firefox needs your permission'),
+      h('p', null, `Before MetaPrompt can send text to ${consent.providerName}, allow it once in MetaPrompt settings.`),
       h(
         'div',
         { class: 'message-actions' },
-        h(
-          'button',
-          {
-            class: 'primary-button',
-            type: 'button',
-            onclick: trusted(async () => {
-              const response = await this.options.messenger
-                .send<{ ok: boolean; error?: ErrorPayload }>({ type: 'content/consent', providerId: consent.providerId })
-                .catch((error: unknown) => ({ ok: false, error: this.messagingError(error) }));
-              if (!response.ok) {
-                this.phase = 'error';
-                this.error = response.error ?? null;
-                this.render();
-                return;
-              }
-              await this.loadContext();
-              await this.run();
-            }),
-          },
-          icon('check', 14),
-          `Send to ${consent.providerName}`,
-        ),
+        h('button', { class: 'primary-button', type: 'button', onclick: trusted(() => void this.openSettings()) }, icon('settings', 14), 'Open settings'),
         h('button', { class: 'ghost-button', type: 'button', onclick: trusted(() => this.useLocal()) }, icon('computer', 14), 'Use local engine'),
       ),
     );
@@ -655,7 +703,7 @@ export class MetaPromptPanel {
     const canUseLocal = this.context?.engine.mode === 'provider' && !this.forceLocal && !NO_LOCAL_FALLBACK.has(error.code);
     const actions: HTMLElement[] = [];
     if (error.code !== 'EMPTY_INPUT' && this.snapshot?.text.trim()) {
-      actions.push(h('button', { class: 'ghost-button', type: 'button', onclick: trusted(() => void this.run()) }, icon('refresh', 14), 'Retry'));
+      actions.push(h('button', { class: 'ghost-button', type: 'button', onclick: trusted(() => void this.rerun()) }, icon('refresh', 14), 'Retry'));
     }
     if (canUseLocal) {
       actions.push(h('button', { class: 'primary-button', type: 'button', onclick: trusted(() => this.useLocal()) }, icon('computer', 14), 'Use local engine'));
@@ -701,7 +749,7 @@ export class MetaPromptPanel {
       h('button', { class: 'primary-button', type: 'button', disabled: !ready, onclick: trusted(() => this.apply()) }, icon('arrow', 15), selection),
       h(
         'button',
-        { class: 'ghost-button', type: 'button', disabled: this.phase === 'loading' || !this.snapshot?.text.trim(), onclick: trusted(() => void this.run()) },
+        { class: 'ghost-button', type: 'button', disabled: this.phase === 'loading' || !this.snapshot?.text.trim(), onclick: trusted(() => void this.rerun()) },
         icon('refresh', 14, this.phase === 'loading' ? 'spinning' : ''),
         'Regenerate',
       ),
@@ -714,7 +762,7 @@ export class MetaPromptPanel {
           'aria-label': 'Copy result',
           disabled: !ready,
           onclick: trusted(() => {
-            void copyText(this.resultDraft).then((ok) => this.toast(ok ? 'Copied to clipboard.' : 'Copy failed.', undefined, ok ? 'info' : 'error'));
+            void copyText(this.resultDraft).then((ok) => this.toast(ok ? 'Copied to clipboard.' : 'Copy failed.', { kind: ok ? 'info' : 'error' }));
           }),
         },
         icon('copy', 16),

@@ -43,18 +43,13 @@ export interface ContentRunRequest {
   engine: 'default' | 'local';
 }
 
-export type ConsentInfo =
-  | { kind: 'provider'; providerId: string; providerName: string; host: string; privacyNote: string }
-  | { kind: 'browser'; providerName: string };
+/** Firefox 140+ built-in data-collection consent is still missing. */
+export type ConsentInfo = { kind: 'browser'; providerName: string };
 
 export type RunResponse =
   | { ok: true; result: OperationResult }
   | { ok: false; error: ErrorPayload; consent?: ConsentInfo };
 
-export interface ContentConsentRequest {
-  type: 'content/consent';
-  providerId: string;
-}
 export interface ContentCancelRequest {
   type: 'content/cancel';
   requestId: string;
@@ -75,7 +70,6 @@ export interface FontPayload {
 export type ContentMessage =
   | ContentContextRequest
   | ContentRunRequest
-  | ContentConsentRequest
   | ContentCancelRequest
   | ContentOpenSettingsRequest
   | ContentFontsRequest;
@@ -139,7 +133,6 @@ export type UiMessage =
   | { type: 'ui/models'; providerId: string; refresh: boolean }
   | { type: 'ui/testConnection'; providerId: string }
   | { type: 'ui/testModel'; providerId: string; modelId: string }
-  | { type: 'ui/grantConsent'; providerId: string }
   | { type: 'ui/addSite'; domain: string }
   | { type: 'ui/removeSite'; domain: string }
   | { type: 'ui/setKeyStorage'; mode: KeyStorageMode }
@@ -161,7 +154,6 @@ export interface ModelTestResult {
 export const MESSAGE_TYPES_FOR_CONTENT: ReadonlySet<string> = new Set<ContentMessage['type']>([
   'content/context',
   'content/run',
-  'content/consent',
   'content/cancel',
   'content/openSettings',
   'content/fonts',

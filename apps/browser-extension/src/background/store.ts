@@ -19,7 +19,6 @@ export const KEYS = {
   providers: 'mp.providers',
   secrets: 'mp.secrets',
   keyStorage: 'mp.keyStorage',
-  consent: 'mp.consent',
   sites: 'mp.sites',
   heartbeat: 'mp.heartbeat',
   models: (id: string) => `mp.models.${id}`,
@@ -32,11 +31,6 @@ export interface ModelCacheEntry {
   models: DiscoveredModel[];
   truncated: boolean;
   authVerified: boolean | null;
-}
-
-export interface ConsentRecord {
-  host: string;
-  at: number;
 }
 
 /** Fallback when storage.session is unavailable: lives only as long as the background. */
@@ -211,18 +205,7 @@ export class Store {
     await this.sessionArea.remove(KEYS.secrets);
   }
 
-  /* ── Consent, sites, model cache ─────────────────────────────────────── */
-
-  async getConsent(): Promise<Record<string, ConsentRecord>> {
-    return (await this.read<Record<string, ConsentRecord>>(this.local, KEYS.consent)) ?? {};
-  }
-
-  async setConsent(providerId: string, host: string | null): Promise<void> {
-    const all = await this.getConsent();
-    if (host) all[providerId] = { host, at: Date.now() };
-    else delete all[providerId];
-    await this.local.set({ [KEYS.consent]: all });
-  }
+  /* ── Sites and model cache ───────────────────────────────────────────── */
 
   async getSites(): Promise<string[]> {
     const raw = await this.read<unknown[]>(this.local, KEYS.sites);
@@ -261,7 +244,6 @@ export class Store {
   async deleteProvider(providerId: string): Promise<void> {
     await this.saveProviders((await this.getProviders()).filter((p) => p.id !== providerId));
     await this.setSecrets(providerId, null);
-    await this.setConsent(providerId, null);
     await this.clearModelData(providerId);
     const engine = await this.getEngine();
     if (engine.activeProviderId === providerId) await this.setEngine({ mode: 'local', activeProviderId: null });

@@ -8,7 +8,7 @@ const PREAMBLE =
 
 /**
  * Cleans raw model output:
- * - removes `<think>` blocks emitted by some reasoning models,
+ * - removes a leading `<think>` block emitted by some reasoning models,
  * - strips a "Here is your prompt:" style preamble,
  * - unwraps output that is entirely one plain/markdown code fence,
  * - removes quotes wrapping an entire refined message.
@@ -16,8 +16,8 @@ const PREAMBLE =
  */
 export function cleanModelOutput(raw: string, operation: Operation): string {
   let text = raw.replace(/\r\n?/g, '\n');
-  text = text.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '');
-  text = text.replace(/^[\s\S]*?<\/think>/i, (m) => (/<think>/i.test(m) ? m : '')); // unterminated opening
+  // Only a reasoning block at the very start is model scaffolding; tags later on can be part of the prompt.
+  text = text.replace(/^\s*<(think|thinking|reasoning)>[\s\S]*?<\/\1>\s*/i, '');
   text = text.trim();
   text = text.replace(PREAMBLE, '');
 

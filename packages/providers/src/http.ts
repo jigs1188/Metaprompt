@@ -120,6 +120,7 @@ export function mapHttpError(
   if (!code) {
     if (status === 400) {
       if (/API_KEY_INVALID|api key not valid|invalid api key|incorrect api key/i.test(detailText)) code = 'AUTH_FAILED';
+      else if (/FAILED_PRECONDITION|location is not supported|not available in your (?:country|region)/i.test(detailText)) code = 'FORBIDDEN';
       else if (/context|too long|too many tokens|maximum context|token limit|prompt is too long/i.test(message)) code = 'CONTEXT_TOO_LONG';
       else if (/credit balance|billing|spend limit|insufficient (?:funds|credits|balance)/i.test(message)) code = 'INSUFFICIENT_CREDITS';
       else if (/model\b.*\b(?:not found|does not exist|not supported|unknown|invalid)/i.test(message)) code = 'MODEL_NOT_FOUND';
@@ -131,7 +132,9 @@ export function mapHttpError(
     } else if (status === 403) {
       code = /moderat|flagged|guardrail|safety/i.test(message) ? 'CONTENT_BLOCKED' : 'FORBIDDEN';
     } else if (status === 404) {
-      code = options.purpose === 'models' ? 'DISCOVERY_UNSUPPORTED' : 'MODEL_NOT_FOUND';
+      if (options.purpose === 'models') code = 'DISCOVERY_UNSUPPORTED';
+      else if (/model|endpoints? found/i.test(message)) code = 'MODEL_NOT_FOUND';
+      else code = 'INVALID_CONFIG'; // usually a base URL without the right path (for example a missing /v1)
     } else if ((status === 405 || status === 501) && options.purpose === 'models') {
       code = 'DISCOVERY_UNSUPPORTED';
     } else if (status === 408 || status === 504 || status === 524) {
@@ -141,7 +144,8 @@ export function mapHttpError(
     } else if (status === 422) {
       code = 'BAD_REQUEST';
     } else if (status === 429) {
-      code = /enforced_spend_limit_reached|credit balance/i.test(detailText) ? 'INSUFFICIENT_CREDITS' : 'RATE_LIMITED';
+      // "limit: 0" means the key has no quota at all for this model (e.g. not on the free tier).
+      code = /enforced_spend_limit_reached|credit balance|limit:\s*0\b/i.test(detailText) ? 'INSUFFICIENT_CREDITS' : 'RATE_LIMITED';
     } else if (status === 503 || status === 529) {
       code = 'OVERLOADED';
     } else if (status >= 500) {

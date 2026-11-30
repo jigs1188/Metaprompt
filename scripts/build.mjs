@@ -75,6 +75,7 @@ function thirdPartyNotices() {
     'MetaPrompt bundles the following third-party assets.',
     '',
     'Fonts (SIL Open Font License 1.1): Manrope, Instrument Serif, JetBrains Mono.',
+    'Provider logos for NVIDIA, OpenRouter and Anthropic: Simple Icons (CC0 1.0), https://simpleicons.org. The logos are trademarks of their owners.',
     'Font files come from the Fontsource packages; each license text is in fonts/.',
     '',
     `Icons: Remix Icon ${JSON.parse(readFileSync(join(packageDir('remixicon'), 'package.json'), 'utf8')).version} (Apache License 2.0), https://remixicon.com`,

@@ -24,8 +24,11 @@ export interface Prefs {
   aiSitesAction: Operation;
   /** Action on LinkedIn and custom sites. */
   otherSitesAction: Operation;
-  /** Show the result for review before it replaces anything. */
-  reviewBeforeApply: boolean;
+  /**
+   * Show the result in a review panel before replacing. Off by default: like
+   * 2.x, MetaPrompt replaces the text directly and offers Undo.
+   */
+  reviewFirst: boolean;
   /** Offer to send recent chat messages as context. Off by default. */
   includeHistory: boolean;
   theme: ThemePref;
@@ -36,7 +39,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   defaultTone: DEFAULT_TONE,
   aiSitesAction: 'optimize',
   otherSitesAction: 'refine',
-  reviewBeforeApply: true,
+  reviewFirst: false,
   includeHistory: false,
   theme: 'light',
 };
@@ -48,7 +51,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     defaultTone: isRefineToneId(r.defaultTone) ? r.defaultTone : DEFAULT_PREFS.defaultTone,
     aiSitesAction: isOperation(r.aiSitesAction) ? r.aiSitesAction : DEFAULT_PREFS.aiSitesAction,
     otherSitesAction: isOperation(r.otherSitesAction) ? r.otherSitesAction : DEFAULT_PREFS.otherSitesAction,
-    reviewBeforeApply: typeof r.reviewBeforeApply === 'boolean' ? r.reviewBeforeApply : DEFAULT_PREFS.reviewBeforeApply,
+    reviewFirst: typeof r.reviewFirst === 'boolean' ? r.reviewFirst : DEFAULT_PREFS.reviewFirst,
     includeHistory: typeof r.includeHistory === 'boolean' ? r.includeHistory : DEFAULT_PREFS.includeHistory,
     theme: r.theme === 'light' || r.theme === 'dark' || r.theme === 'system' ? r.theme : DEFAULT_PREFS.theme,
   };
@@ -91,7 +94,6 @@ export interface ProviderView {
   keyHint: string | null;
   headerNames: string[];
   host: string;
-  consented: boolean;
   preset: {
     name: string;
     summary: string;
@@ -114,7 +116,8 @@ export type EngineSummary =
       providerName: string;
       modelId: string | null;
       host: string;
-      consented: boolean;
+      /** Key (when required) and model are set, so runs use this provider. */
+      ready: boolean;
       /** Firefox 140+: built-in data collection consent still missing. */
       browserConsentNeeded: boolean;
       privacyNote: string;
