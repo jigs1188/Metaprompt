@@ -9,9 +9,9 @@
 MetaPrompt adds a small sparkle button to ChatGPT, Gemini, Claude, LinkedIn and any other site you enable. Pick a prompt technique or a writing tone in the popup, type a rough idea, then click the sparkle or press **Alt + Shift + P**. Your text is replaced with a better version. Changed your mind? Click **Undo**.
 
 <p>
-  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup with prompt techniques and refiner tones on one screen, Auto selected" width="250">
+  <img src="docs/screenshots/popup-optimize.png" alt="MetaPrompt popup, Prompts &amp; Refine tab with Auto selected" width="250">
   <img src="docs/screenshots/popup-refine.png" alt="MetaPrompt popup with the Professional tone selected" width="250">
-  <img src="docs/screenshots/popup-settings.png" alt="MetaPrompt settings page with an AI provider and model" width="250">
+  <img src="docs/screenshots/popup-settings.png" alt="MetaPrompt popup, Settings tab with an AI provider and model" width="250">
 </p>
 <p><img src="docs/screenshots/click-to-replace.png" alt="MetaPrompt replaced the text in a chat box and offers Undo" width="800"></p>
 
@@ -86,11 +86,11 @@ Prefer to look before replacing? Turn on **Review before replacing** in Settings
 
 ### Add your own sites
 
-Popup → **Settings** (gear icon, opens in a new tab) → **Your sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
+Popup → **Settings** tab → **Your sites** → type a domain such as `mail.google.com` → **Add**. MetaPrompt starts working there right away, including in tabs that are already open.
 
 ### Connect an AI provider
 
-Popup → **Settings** (gear icon) → choose a provider → paste your key → **Save key**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test**. To go back to local templates, click **Clear**.
+Popup → **Settings** tab → choose a provider → paste your key → **Save key**. Then pick a model from the list (use **Free** to filter OpenRouter's free models) and, optionally, **Test**. To go back to local templates, click **Clear**.
 
 For **Ollama** or **LM Studio**, choose **Custom**, set the base URL (for example `http://localhost:11434/v1`), and tick **Local or private network**. Your local server must allow browser-extension origins: Ollama needs `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*`, and LM Studio needs **Enable CORS**. Firefox upgrades plain `http://` requests to `https://` for addresses other than `localhost`, so use `localhost` or https for servers on your network.
 

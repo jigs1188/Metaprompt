@@ -65,7 +65,7 @@ describe('popup', () => {
     expect(text).toContain('MetaPrompt');
     expect(text).toContain('Prompt engineer & writing refiner');
     expect(text).toContain('Local templates');
-    expect(root().querySelector('.popup-tabs')).toBeNull();
+    expect([...root().querySelectorAll('.popup-tabs button')].map((b) => b.textContent)).toEqual(['Prompts & Refine', 'Settings']);
     expect(root().querySelectorAll('.choice')).toHaveLength(9);
     for (const label of ['Auto', 'Expert Persona', 'Chain of Thought', 'Few-Shot', 'Zero-Shot', 'ReAct', 'Grammar Fix', 'Professional', 'Casual']) {
       expect(text).toContain(label);
@@ -87,14 +87,27 @@ describe('popup', () => {
     expect(selected[0]?.textContent).toContain('Professional');
   });
 
-  it('switches theme and opens Settings in a tab', async () => {
+  it('switches theme and shows Settings inside the popup, not in a new tab', async () => {
     const { fake } = await boot();
     (root().querySelector('[aria-label="Use dark theme"]') as HTMLButtonElement).click();
     await flush();
     expect(document.body.dataset.theme).toBe('dark');
-    (root().querySelector('[aria-label="Open settings"]') as HTMLButtonElement).click();
+
+    byText('Settings')!.click();
     await flush();
-    expect(fake.state.optionsOpened).toBe(1);
+    expect(root().querySelector('.popup-tabs .active')?.textContent).toBe('Settings');
+    expect(root().querySelectorAll('.preset-chip').length).toBeGreaterThan(0);
+    expect(root().querySelector('#mp-key')).not.toBeNull();
+    expect(root().querySelector('.choice')).toBeNull();
+
+    byText('Prompts & Refine')!.click();
+    await flush();
+    expect(root().querySelectorAll('.choice')).toHaveLength(9);
+
+    (root().querySelector('.status-line-top button.engine') as HTMLButtonElement).click();
+    await flush();
+    expect(root().querySelector('.popup-tabs .active')?.textContent).toBe('Settings');
+    expect(fake.state.optionsOpened).toBe(0);
   });
 });
 
@@ -102,6 +115,7 @@ describe('settings page', () => {
   it('adds a provider, discovers models and selects one without exposing the key', async () => {
     const { store } = await boot('page');
     expect(root().querySelector('.page-intro')?.textContent).toContain('Your words. Reframed.');
+    expect(root().querySelector('.popup-tabs')).toBeNull();
     expect(root().textContent).toContain('Local templates');
 
     const chip = [...root().querySelectorAll<HTMLButtonElement>('.preset-chip')].find((b) => b.textContent === 'OpenRouter');

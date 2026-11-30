@@ -66,8 +66,6 @@ fake.api.runtime.openOptionsPage = async () => {
   location.href = '?view=settings';
 };
 (globalThis as { browser?: unknown }).browser = fake.api;
-// The popup closes itself after opening Settings; a preview tab must not.
-window.close = () => undefined;
 
 // In-page panel on a fake ChatGPT composer (popup view only).
 const platform = PLATFORMS.find((p) => p.id === 'chatgpt')!;

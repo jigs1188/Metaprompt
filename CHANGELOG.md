@@ -12,8 +12,7 @@ A provider-agnostic rewrite with a new design. Local optimization stays the defa
 - **Optional review panel** (Settings → More options): see and edit the result before it replaces your text, switch technique or tone per run, regenerate or copy.
 - **Local engine for every technique and tone.** All six prompt techniques produce their own structure offline; Grammar Fix, Professional and Casual work offline for spelling, shorthand, capitalization and punctuation.
 - **Smarter Auto:** picks a technique from the prompt's intent (for example Chain of Thought for debugging, ReAct for research, Few-Shot for format-specific output).
-- **One-screen popup:** the six prompt techniques and the three refiner tones side by side. Click one and it applies on every site, as in 2.x.
-- **Settings in its own tab** (gear icon in the popup) for providers, models, your sites and more options. Session-only key storage, light and dark themes.
+- **Two popup tabs:** **Prompts & Refine** shows the six prompt techniques and the three refiner tones together; click one and it applies on every site, as in 2.x. **Settings** holds providers, models, your sites and more options, inside the popup. Session-only key storage, light and dark themes.
 - **Progress notice** while the AI works, for example *Optimizing with Google Gemini…*.
 - **New design**: a calmer, branded popup in navy, deep blue, teal and stone (#0F3057, #00587A, #008891, #E7E7DE), Instrument Serif, Manrope and JetBrains Mono (bundled), Remix Icon plus provider logos, and new toolbar icons.
 

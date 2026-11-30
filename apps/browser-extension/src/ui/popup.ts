@@ -13,7 +13,11 @@ import type { UiMessage, UiState } from '../shared/messages.ts';
 import type { Prefs } from '../shared/state.ts';
 import { activeProvider, createSettingsState, renderSettings, type SettingsState } from './settings.ts';
 
+/** The popup has two tabs: prompts and refine together, and Settings. */
+export type View = 'main' | 'settings';
+
 export interface AppState {
+  view: View;
   ui: UiState | null;
   siteDraft: string;
   siteError: string;
@@ -53,6 +57,7 @@ const app: App = {
   api,
   pageMode,
   state: {
+    view: pageMode ? 'settings' : 'main',
     ui: null,
     siteDraft: '',
     siteError: '',
@@ -125,12 +130,16 @@ export function brand(): HTMLElement {
   );
 }
 
-/** Settings live on the options page, in its own tab. Close the popup once it has opened. */
-function openSettings(): void {
-  void api.runtime
-    .openOptionsPage()
-    .catch(() => undefined)
-    .then(() => window.close());
+function showView(view: View): void {
+  app.state.view = view;
+  render();
+  root.scrollTop = 0;
+  document.scrollingElement?.scrollTo(0, 0);
+}
+
+/** Settings open inside the popup, like the prompts tab. */
+function showSettings(): void {
+  showView('settings');
 }
 
 function header(): HTMLElement {
@@ -142,9 +151,6 @@ function header(): HTMLElement {
     h(
       'div',
       { class: 'header-actions' },
-      pageMode
-        ? null
-        : h('button', { class: 'icon-button', 'aria-label': 'Open settings', title: 'Settings', onclick: openSettings }, icon('settings', 17)),
       h(
         'button',
         {
@@ -154,6 +160,28 @@ function header(): HTMLElement {
           onclick: () => void app.savePrefs({ theme: dark ? 'light' : 'dark' }),
         },
         icon(dark ? 'sun' : 'moon', 17),
+      ),
+    ),
+  );
+}
+
+function tabs(): HTMLElement {
+  const items: Array<[View, string]> = [
+    ['main', 'Prompts & Refine'],
+    ['settings', 'Settings'],
+  ];
+  return h(
+    'nav',
+    { class: 'popup-tabs', 'aria-label': 'MetaPrompt sections' },
+    items.map(([id, label]) =>
+      h(
+        'button',
+        {
+          class: app.state.view === id ? 'active' : '',
+          'aria-current': app.state.view === id ? 'page' : undefined,
+          onclick: () => showView(id),
+        },
+        label,
       ),
     ),
   );
@@ -187,14 +215,14 @@ function statusLine(ui: UiState): HTMLElement {
   } else if (provider) {
     label = h(
       'button',
-      { class: 'engine warn', onclick: openSettings },
+      { class: 'engine warn', onclick: showSettings },
       h('i', { class: 'status-dot warn' }),
       `Choose a ${provider.config.name} model`,
     );
   } else {
     label = h(
       'button',
-      { class: 'engine', title: 'Add an AI provider key in Settings', onclick: openSettings },
+      { class: 'engine', title: 'Add an AI provider key in Settings', onclick: showSettings },
       h('i', { class: 'status-dot' }),
       'Local templates',
       h('span', { class: 'engine-hint' }, '· Add AI key'),
@@ -277,7 +305,7 @@ function mainView(ui: UiState): HTMLElement {
         ),
       ),
     ),
-    h('p', { class: 'hint' }, 'Your choice applies on every site. Type or select text, then click the sparkle or press Alt + Shift + P.'),
+    h('p', { class: 'hint' }, 'Your choice applies on every site, AI chats or not.'),
   );
 }
 
@@ -288,12 +316,12 @@ function render(): void {
   let content: HTMLElement;
   if (!ui) {
     content = h('div', { class: 'tab-content' }, h('p', { class: app.state.loadError ? 'field-error' : 'hint' }, app.state.loadError ?? 'Loading…'));
-  } else if (pageMode) {
+  } else if (pageMode || app.state.view === 'settings') {
     content = renderSettings(app, ui);
   } else {
     content = mainView(ui);
   }
-  const frame = h('div', { class: 'app' }, header(), content, footer());
+  const frame = h('div', { class: 'app' }, header(), pageMode ? null : tabs(), content, footer());
   const intro = pageMode
     ? h('div', { class: 'page-intro' }, h('h1', null, 'Your words. ', h('em', null, 'Reframed.')))
     : null;
