@@ -36,7 +36,7 @@ export const TECHNIQUES: readonly CatalogEntry<TechniqueId>[] = [
     id: 'few_shot',
     label: 'Few-Shot',
     icon: '📋',
-    summary: 'With examples',
+    summary: 'Learn by example',
     description: 'Adds examples before the task. Great for format-specific output.',
   },
   {
@@ -50,7 +50,7 @@ export const TECHNIQUES: readonly CatalogEntry<TechniqueId>[] = [
     id: 'react',
     label: 'ReAct',
     icon: '🔄',
-    summary: 'Reason + Act loop',
+    summary: 'Reason + act loop',
     description: 'Reason, act, observe loop. Great for research and multi-step tasks.',
   },
 ];
@@ -67,14 +67,14 @@ export const REFINE_TONES: readonly CatalogEntry<RefineToneId>[] = [
     id: 'professional',
     label: 'Professional',
     icon: '👔',
-    summary: 'Formal tone',
+    summary: 'Formal & confident',
     description: 'Makes the text sound formal and professional.',
   },
   {
     id: 'casual',
     label: 'Casual',
     icon: '👋',
-    summary: 'Friendly tone',
+    summary: 'Friendly & natural',
     description: 'Makes the text sound friendly and natural.',
   },
 ];

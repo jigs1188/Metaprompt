@@ -1,62 +1,35 @@
 {
   "manifest_version": 3,
-  "version": "2.0.0",
   "name": "MetaPrompt – AI Prompt Engineer & Optimizer",
-  "description": "Instantly enhance your AI prompts for ChatGPT, Gemini, and Claude using advanced prompt engineering techniques.",
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "metaprompt@opensource.extension",
-      "strict_min_version": "109.0"
-    }
-  },
+  "version": "3.0.0",
+  "description": "Turn rough ideas into great prompts and polish messages on ChatGPT, Gemini, Claude and any site. Offline or with your own AI key.",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": [
-    "activeTab",
-    "storage",
-    "alarms",
-    "scripting"
-  ],
-  "host_permissions": [
-    "https://chat.openai.com/*",
-    "https://chatgpt.com/*",
-    "https://gemini.google.com/*",
-    "https://claude.ai/*",
-    "https://*.linkedin.com/*",
-    "https://generativelanguage.googleapis.com/*",
-    "<all_urls>"
-  ],
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["<all_urls>"],
   "content_scripts": [
     {
-      "matches": [
-        "https://chat.openai.com/*",
-        "https://chatgpt.com/*",
-        "https://gemini.google.com/*",
-        "https://claude.ai/*",
-        "https://*.linkedin.com/*",
-        "<all_urls>"
-      ],
-      "js": [
-        "utils/detectPlatform.js",
-        "content/optimizer.js",
-        "content/observer.js",
-        "content/content.js"
-      ],
-      "run_at": "document_end"
+      "matches": "__STATIC_MATCHES__",
+      "js": ["content.js"],
+      "run_at": "document_idle"
     }
   ],
   "action": {
-    "default_popup": "ui/panel.html",
+    "default_popup": "popup.html",
+    "default_title": "MetaPrompt",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
   },
-  "background": {
-    "service_worker": "background.js"
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }
