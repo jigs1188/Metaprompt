@@ -17,6 +17,8 @@ The easiest way to install MetaPrompt is directly from the Firefox Add-ons store
 
 **[👉 Install MetaPrompt for Firefox](https://addons.mozilla.org/en-US/firefox/addon/metaprompt-ai-prompt-engineer/)**
 
+**mozilla-site-verification=830e669669c042c69c6f12d6e9c045f8**
+
 ### 🌐 Other Browsers (Chrome, Edge, Brave)
 We are currently in the review process for the Chrome Web Store. For now, you can install MetaPrompt as an "unpacked" extension:
 
